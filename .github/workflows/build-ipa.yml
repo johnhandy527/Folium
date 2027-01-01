@@ -115,6 +115,32 @@ jobs:
           echo "::notice::project objectVersion ${object_version:-unknown} (a toolchain older than that cannot open it)"
           xcodebuild -version 2>&1 | sed 's/^/::notice::/'
 
+      # The project is saved in Xcode 27's format (objectVersion 110). Xcode 26 cannot open it:
+      # "The project 'Folium' cannot be opened because it is in a future Xcode project file format".
+      # The same file opens once the two version keys are lowered, which the probe confirmed, so CI
+      # lowers them in place. Nothing else in the project is touched.
+      - name: Normalise project format
+        run: |
+          set -uo pipefail
+          project=Folium.xcodeproj/project.pbxproj
+          version=$(grep -o 'objectVersion = [0-9]*' "$project" | grep -o '[0-9]*' | head -1)
+          major=$(xcodebuild -version 2>/dev/null | awk 'NR==1 {print $2}' | cut -d. -f1)
+
+          if [ "${version:-0}" -le 77 ]; then
+            echo "::notice::project is already objectVersion $version, nothing to lower"
+            exit 0
+          fi
+
+          if [ "${major:-0}" -ge 27 ]; then
+            echo "::notice::Xcode $major reads objectVersion $version natively, nothing to lower"
+            exit 0
+          fi
+
+          sed -i '' -e "s/objectVersion = $version;/objectVersion = 77;/" \
+                    -e '/preferredProjectObjectVersion = [0-9]*;/d' "$project"
+          echo "::warning::lowered objectVersion $version to 77 because Xcode $major cannot open the newer format; the working tree is otherwise unchanged"
+          grep -o 'objectVersion = [0-9]*' "$project" | head -1 | sed 's/^/   /'
+
       - name: Sibling Swift packages
         run: |
           set -euo pipefail
