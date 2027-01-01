@@ -1,0 +1,458 @@
+diff --git a/Cytrus.swift b/Cytrus.swift
+index b207d95..b6afc2f 100644
+--- a/Cytrus.swift
++++ b/Cytrus.swift
+@@ -185,4 +185,58 @@ public actor CytrusSystem {
+     public nonisolated func ledStatusDidChange(callback: cytrus.LEDStatusChangedCallback) {
+         cytrus.led_status_changed_callback(callback)
+     }
++
++    // MARK: Multiplayer
++    // Citra style network rooms. The emulated local wireless (nwm::UDS) layer exchanges its WiFi
++    // packets through a room member, so every player of a 3DS local play session has to be in the
++    // same room. A game has to be loaded first, Network::Init() runs when the core loads one.
++
++    public func createRoom(name: String, description: String, preferredGame: String, port: Int32,
++                           password: String, maxPlayers: Int32, nickname: String) -> Bool {
++        cytrus.netplay_create_room(std.string(name), std.string(description),
++                                   std.string(preferredGame), port, std.string(password),
++                                   maxPlayers, std.string(nickname))
++    }
++
++    public func destroyRoom() {
++        cytrus.netplay_destroy_room()
++    }
++
++    public func joinRoom(nickname: String, address: String, port: Int32, password: String,
++                         token: String) -> Bool {
++        cytrus.netplay_join_room(std.string(nickname), std.string(address), port,
++                                 std.string(password), std.string(token))
++    }
++
++    public func leaveRoom() {
++        cytrus.netplay_leave_room()
++    }
++
++    public var netplayState: Int32 {
++        cytrus.netplay_state()
++    }
++
++    public var netplayRoomName: String {
++        String(cytrus.netplay_room_name())
++    }
++
++    public var netplayRoomPort: Int32 {
++        cytrus.netplay_room_port()
++    }
++
++    public var netplayPlayerCount: Int32 {
++        cytrus.netplay_player_count()
++    }
++
++    public var netplayPlayers: String {
++        String(cytrus.netplay_players())
++    }
++
++    public var netplayStatus: String {
++        String(cytrus.netplay_status_message())
++    }
++
++    public nonisolated func netplayStateDidChange(callback: cytrus.NetplayStateChangedCallback) {
++        cytrus.netplay_state_changed_callback(callback)
++    }
+ }
+diff --git a/System/bridge.cpp b/System/bridge.cpp
+index 30354eb..de3aed0 100644
+--- a/System/bridge.cpp
++++ b/System/bridge.cpp
+@@ -18,9 +18,15 @@
+ #include "core/loader/loader.h"
+ #include "core/loader/smdh.h"
+ #include "input_common/main.h"
++#include "network/announce_multiplayer_session.h"
+ #include "network/network.h"
++#include "network/room.h"
++#include "network/room_member.h"
++#include "network/verify_user.h"
+ 
++#include <algorithm>
+ #include <codecvt>
++#include <mutex>
+ #include <dlfcn.h>
+ #include <Metal.hpp>
+ #define SDL_MAIN_HANDLED
+@@ -629,3 +635,332 @@ void cytrus::set_context(void* context) {
+ void cytrus::led_status_changed_callback(cytrus::LEDStatusChangedCallback callback) {
+     cytrus::callback = callback;
+ }
++
++// MARK: MULTIPLAYER BEGIN
++namespace {
++    constexpr int DEFAULT_NETPLAY_PORT{24872};
++
++    /// Everything the multiplayer room needs, kept in one place because it outlives the calls that
++    /// create it: the room lives on its own thread, the announce session on another one.
++    struct NetplaySession {
++        std::mutex mutex;
++        std::unique_ptr<Network::AnnounceMultiplayerSession> announce;
++        Network::RoomMember::CallbackHandle<Network::RoomMember::State> state_handle;
++        Network::RoomMember::CallbackHandle<Network::RoomMember::Error> error_handle;
++        std::string status;
++        bool hosting{false};
++        
++        void Notify(int state, const std::string& message) {
++            {
++                std::lock_guard lock(mutex);
++                status = message;
++            }
++            
++            if (cytrus::netplay_callback)
++                cytrus::netplay_callback(cytrus::context, state, message.c_str());
++        }
++    };
++    
++    NetplaySession& GetNetplaySession(void) {
++        static NetplaySession session;
++        return session;
++    }
++    
++    int RoomMemberStateToNetplayState(Network::RoomMember::State state) {
++        switch (state) {
++            case Network::RoomMember::State::Joined:
++            case Network::RoomMember::State::Moderator:
++                return static_cast<int>(cytrus::NETPLAY_STATE::JOINED);
++            case Network::RoomMember::State::Joining:
++                return static_cast<int>(cytrus::NETPLAY_STATE::JOINING);
++            case Network::RoomMember::State::Uninitialized:
++            case Network::RoomMember::State::Idle:
++                return static_cast<int>(cytrus::NETPLAY_STATE::IDLE);
++        }
++        
++        return static_cast<int>(cytrus::NETPLAY_STATE::IDLE);
++    }
++    
++    std::string RoomMemberErrorToString(Network::RoomMember::Error error) {
++        switch (error) {
++            case Network::RoomMember::Error::LostConnection:
++                return "Lost connection to the room";
++            case Network::RoomMember::Error::HostKicked:
++                return "Kicked by the host";
++            case Network::RoomMember::Error::NameCollision:
++                return "Somebody is already using that nickname";
++            case Network::RoomMember::Error::MacCollision:
++                return "Somebody is already using that MAC address";
++            case Network::RoomMember::Error::ConsoleIdCollision:
++                return "Somebody in the room has the same console ID";
++            case Network::RoomMember::Error::WrongVersion:
++                return "The room was created by an incompatible version";
++            case Network::RoomMember::Error::WrongPassword:
++                return "The room password is wrong";
++            case Network::RoomMember::Error::CouldNotConnect:
++                return "The room did not answer, is the host reachable?";
++            case Network::RoomMember::Error::RoomIsFull:
++                return "The room is full";
++            case Network::RoomMember::Error::HostBanned:
++                return "Banned by the host";
++            case Network::RoomMember::Error::PermissionDenied:
++                return "Not allowed, you are not a moderator";
++            case Network::RoomMember::Error::NoSuchUser:
++                return "That player is not in the room";
++            case Network::RoomMember::Error::UnknownError:
++                return "Unknown room error";
++        }
++        
++        return "Unknown room error";
++    }
++    
++    /// Joins the room this device just created, the emulated local wireless layer only exchanges
++    /// packets through a room member, so a host that does not join its own room would never see the
++    /// other players.
++    void JoinOwnRoom(const std::string& nickname, int port, const std::string& password,
++                     const std::string& token) {
++        auto room_member = Network::GetRoomMember().lock();
++        if (!room_member)
++            return;
++        
++        if (room_member->GetState() == Network::RoomMember::State::Joined ||
++            room_member->GetState() == Network::RoomMember::State::Moderator)
++            return;
++        
++        room_member->Join(nickname, "", "127.0.0.1", static_cast<u16>(port), 0,
++                          Network::NoPreferredMac, password, token);
++    }
++    
++    void BindNetplayCallbacks(void) {
++        NetplaySession& session = GetNetplaySession();
++        auto room_member = Network::GetRoomMember().lock();
++        if (!room_member)
++            return;
++        
++        if (!session.state_handle) {
++            session.state_handle = room_member->BindOnStateChanged(
++                [](const Network::RoomMember::State& state) {
++                    const int netplay_state = RoomMemberStateToNetplayState(state);
++                    
++                    std::string message;
++                    switch (state) {
++                        case Network::RoomMember::State::Joined:
++                            message = "Joined the room";
++                            break;
++                        case Network::RoomMember::State::Joining:
++                            message = "Joining the room";
++                            break;
++                        case Network::RoomMember::State::Moderator:
++                            message = "Joined the room as a moderator";
++                            break;
++                        default:
++                            message = "Not connected";
++                            break;
++                    }
++                    
++                    GetNetplaySession().Notify(netplay_state, message);
++                });
++        }
++        
++        if (!session.error_handle) {
++            session.error_handle = room_member->BindOnError(
++                [](const Network::RoomMember::Error& error) {
++                    GetNetplaySession().Notify(static_cast<int>(cytrus::NETPLAY_STATE::ERROR),
++                                               RoomMemberErrorToString(error));
++                });
++        }
++    }
++}
++
++bool cytrus::netplay_create_room(std::string name, std::string description,
++                                 std::string preferred_game, int port, std::string password,
++                                 int max_players, std::string nickname) {
++    NetplaySession& session = GetNetplaySession();
++    
++    auto room = Network::GetRoom().lock();
++    if (!room) {
++        session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::ERROR),
++                       "The network is not initialised, open a game first");
++        return false;
++    }
++    
++    if (room->GetState() == Network::Room::State::Open) {
++        session.hosting = true;
++        return true;
++    }
++    
++    const std::string host_nickname = nickname.empty() ? std::string{"Folium"} : nickname;
++    const int room_port = port > 0 ? port : DEFAULT_NETPLAY_PORT;
++    
++    BindNetplayCallbacks();
++    
++    if (!room->Create(name, description, "", static_cast<u16>(room_port), password,
++                      static_cast<u32>(std::max(0, max_players)), host_nickname, preferred_game, 0,
++                      std::make_unique<Network::VerifyUser::NullBackend>())) {
++        session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::ERROR),
++                       "Could not open the room, is the port already in use?");
++        return false;
++    }
++    
++    session.hosting = true;
++    JoinOwnRoom(host_nickname, room_port, password, "");
++    
++#ifdef ENABLE_WEB_SERVICE
++    if (!Settings::values.web_api_url.GetValue().empty()) {
++        if (!session.announce) {
++            session.announce = std::make_unique<Network::AnnounceMultiplayerSession>(host_nickname);
++        }
++        
++        const Common::WebResult result = session.announce->Register();
++        if (result.result_code == Common::WebResult::Code::Success) {
++            session.announce->Start();
++            session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::HOSTING),
++                           "Room is open and listed");
++        } else {
++            session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::HOSTING),
++                           "Room is open, but it could not be listed: " + result.result_string);
++        }
++        
++        return true;
++    }
++#endif
++    
++    session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::HOSTING),
++                   "Room is open, players have to join by address because no Web API is set");
++    return true;
++}
++
++void cytrus::netplay_destroy_room(void) {
++    NetplaySession& session = GetNetplaySession();
++    
++    // Leave before destroying, otherwise the host is left connected to a room that no longer exists
++    if (auto room_member = Network::GetRoomMember().lock();
++        room_member && room_member->IsConnected())
++        room_member->Leave();
++    
++    if (session.announce) {
++        session.announce->Stop();
++        session.announce.reset();
++    }
++    
++    if (auto room = Network::GetRoom().lock(); room && room->GetState() == Network::Room::State::Open)
++        room->Destroy();
++    
++    session.hosting = false;
++    session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::IDLE), "Left the room");
++}
++
++bool cytrus::netplay_join_room(std::string nickname, std::string address, int port,
++                               std::string password, std::string token) {
++    NetplaySession& session = GetNetplaySession();
++    
++    auto room_member = Network::GetRoomMember().lock();
++    if (!room_member) {
++        session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::ERROR),
++                       "The network is not initialised, open a game first");
++        return false;
++    }
++    
++    BindNetplayCallbacks();
++    
++    session.hosting = false;
++    room_member->Join(nickname.empty() ? std::string{"Folium"} : nickname, "",
++                      address.c_str(), static_cast<u16>(port > 0 ? port : DEFAULT_NETPLAY_PORT), 0,
++                      Network::NoPreferredMac, password, token);
++    return true;
++}
++
++void cytrus::netplay_leave_room(void) {
++    NetplaySession& session = GetNetplaySession();
++    
++    if (auto room_member = Network::GetRoomMember().lock();
++        room_member && room_member->IsConnected())
++        room_member->Leave();
++    
++    if (session.hosting)
++        cytrus::netplay_destroy_room();
++    
++    session.Notify(static_cast<int>(cytrus::NETPLAY_STATE::IDLE), "Left the room");
++}
++
++int cytrus::netplay_state(void) {
++    if (auto room = Network::GetRoom().lock(); room && room->GetState() == Network::Room::State::Open)
++        return static_cast<int>(cytrus::NETPLAY_STATE::HOSTING);
++    
++    if (auto room_member = Network::GetRoomMember().lock()) {
++        const int state = RoomMemberStateToNetplayState(room_member->GetState());
++        if (state != static_cast<int>(cytrus::NETPLAY_STATE::IDLE))
++            return state;
++    }
++    
++    return static_cast<int>(cytrus::NETPLAY_STATE::IDLE);
++}
++
++std::string cytrus::netplay_room_name(void) {
++    if (auto room = Network::GetRoom().lock(); room && room->GetState() == Network::Room::State::Open)
++        return room->GetRoomInformation().name;
++    
++    if (auto room_member = Network::GetRoomMember().lock();
++        room_member && room_member->IsConnected())
++        return room_member->GetRoomInformation().name;
++    
++    return "";
++}
++
++int cytrus::netplay_room_port(void) {
++    if (auto room = Network::GetRoom().lock(); room && room->GetState() == Network::Room::State::Open)
++        return static_cast<int>(room->GetRoomInformation().port);
++    
++    if (auto room_member = Network::GetRoomMember().lock();
++        room_member && room_member->IsConnected())
++        return static_cast<int>(room_member->GetRoomInformation().port);
++    
++    return 0;
++}
++
++int cytrus::netplay_player_count(void) {
++    if (auto room = Network::GetRoom().lock(); room && room->GetState() == Network::Room::State::Open)
++        return static_cast<int>(room->GetRoomMemberList().size());
++    
++    if (auto room_member = Network::GetRoomMember().lock();
++        room_member && room_member->IsConnected())
++        return static_cast<int>(room_member->GetMemberInformation().size());
++    
++    return 0;
++}
++
++std::string cytrus::netplay_players(void) {
++    std::string players;
++    
++    const auto append = [&players](const std::string& nickname) {
++        if (!players.empty())
++            players += "\n";
++        players += nickname;
++    };
++    
++    if (auto room = Network::GetRoom().lock(); room && room->GetState() == Network::Room::State::Open) {
++        for (const auto& member : room->GetRoomMemberList())
++            append(member.nickname);
++        
++        return players;
++    }
++    
++    if (auto room_member = Network::GetRoomMember().lock();
++        room_member && room_member->IsConnected()) {
++        for (const auto& member : room_member->GetMemberInformation())
++            append(member.nickname);
++    }
++    
++    return players;
++}
++
++std::string cytrus::netplay_status_message(void) {
++    NetplaySession& session = GetNetplaySession();
++    std::lock_guard lock(session.mutex);
++    return session.status;
++}
++
++void cytrus::netplay_state_changed_callback(cytrus::NetplayStateChangedCallback callback) {
++    cytrus::netplay_callback = callback;
++}
++// MARK: MULTIPLAYER END
+diff --git a/System/include/cytrus/bridge.h b/System/include/cytrus/bridge.h
+index e66f298..a368cd4 100644
+--- a/System/include/cytrus/bridge.h
++++ b/System/include/cytrus/bridge.h
+@@ -80,4 +80,37 @@ void set_context(void* context);
+ using LEDStatusChangedCallback = void(*)(void*, uint8_t, uint8_t, uint8_t);
+ LEDStatusChangedCallback callback;
+ void led_status_changed_callback(LEDStatusChangedCallback);
++
++// MARK: MULTIPLAYER BEGIN
++// Citra style network rooms, which is what the emulated local wireless (nwm::UDS) layer uses to
++// exchange its WiFi packets between emulators. A game has to be loaded first, because
++// Network::Init() is called when the core loads one.
++
++enum class NETPLAY_STATE {
++    IDLE = 0,     // no room, nothing joined
++    HOSTING = 1,  // a room is open on this device
++    JOINING = 2,  // a join is in progress
++    JOINED = 3,   // connected to a room, packets can be exchanged
++    ERROR = 4     // the last operation failed, see netplay_status_message()
++};
++
++bool netplay_create_room(std::string name, std::string description, std::string preferred_game,
++                         int port, std::string password, int max_players, std::string nickname);
++void netplay_destroy_room(void);
++
++bool netplay_join_room(std::string nickname, std::string address, int port, std::string password,
++                       std::string token);
++void netplay_leave_room(void);
++
++int netplay_state(void);
++std::string netplay_room_name(void);
++int netplay_room_port(void);
++int netplay_player_count(void);
++std::string netplay_players(void);
++std::string netplay_status_message(void);
++
++using NetplayStateChangedCallback = void(*)(void*, int, const char*);
++NetplayStateChangedCallback netplay_callback;
++void netplay_state_changed_callback(NetplayStateChangedCallback);
++// MARK: MULTIPLAYER END
+ }

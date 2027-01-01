@@ -445,29 +445,44 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 userDefaults.set(value, forKey: "folium.\(key)")
             }
         }
+        
+        for (key, value) in Pretendo.defaultValues {
+            if userDefaults.value(forKey: key) == nil {
+                userDefaults.set(value, forKey: key)
+            }
+        }
     }
     
     func setSettingsForCytrus() async {
-        /*
         await SettingsHeaders.cytrusHeaders.asyncForEach { header in
             await CytrusSettingsItems.settings(header).asyncForEach { item in
+                guard !item.isPretendo else {
+                    // Pretendo settings are groups of files and User Defaults, applied below
+                    return
+                }
+                
                 guard let settingForCytrus: (setting: cytrus.SETTING, type: Any.Type) = CytrusSettingsItems.settings[item] else {
                     return
                 }
                 
-                Task {
-                    switch settingForCytrus.type {
-                    case is Bool.Type:
-                        _ = await cytrusSystem.setSetting(setting: settingForCytrus.setting, value: UserDefaults.standard.bool(forKey: item.rawValue))
-                    case is Int.Type:
-                        _ = await cytrusSystem.setSetting(setting: settingForCytrus.setting, value: UserDefaults.standard.integer(forKey: item.rawValue))
-                    default:
-                        break
+                switch settingForCytrus.type {
+                case is Bool.Type:
+                    await cytrusSystem.setSetting(setting: settingForCytrus.setting, value: UserDefaults.standard.bool(forKey: item.rawValue))
+                case is Int.Type:
+                    await cytrusSystem.setSetting(setting: settingForCytrus.setting, value: UserDefaults.standard.integer(forKey: item.rawValue))
+                case is String.Type:
+                    if let value = UserDefaults.standard.string(forKey: item.rawValue), !value.isEmpty {
+                        await cytrusSystem.setSetting(setting: settingForCytrus.setting, value: value)
                     }
+                default:
+                    break
                 }
             }
         }
-         */
+        
+        // Pretendo rewrites the account and NASC hosts Cytrus requests, and enables the LLE modules
+        // the emulated system needs before it can reach them
+        await Pretendo.apply(to: cytrusSystem)
     }
     
     func setSettingsForDurian() async {

@@ -35,6 +35,8 @@ class GamesController : UICollectionViewController {
     var fileImportType: FileImportType = .none
     
     var hostingOrJoiningState: HostingOrJoiningState = .disconnected
+    /// The system the host last told guests about, re-sent when someone joins.
+    var announcedSystem: System? = nil
     var selectedSnapshot: SelectedSnapshot = .durian {
         didSet {
             guard let dataSource else {
@@ -288,62 +290,19 @@ class GamesController : UICollectionViewController {
             UIBarButtonItemGroup(barButtonItems: [
                 UIBarButtonItem(image: UIImage(systemName: "network"), menu: UIMenu(children: [
                     UIDeferredMenuElement.uncached { completion in
-                        guard let advertiser: MCNearbyServiceAdvertiser = self.advertiser,
-                              let browser: MCNearbyServiceBrowser = self.browser,
-                              let session: MCSession = self.session else {
-                            completion([])
-                            return
-                        }
-                        
-                        let leaveAction: UIAction = UIAction(title: "Leave",
-                                                             image: UIImage(systemName: "network.slash"),
-                                                             attributes: .destructive) { handler in
-                            self.hostingOrJoiningState = .disconnected
-                            advertiser.stopAdvertisingPeer()
-                            browser.stopBrowsingForPeers()
-                        }
-                        
-                        let hostAction: UIAction = UIAction(title: self.hostingOrJoiningState == .hosting ? "Hosting" : "Host",
-                                                            image: UIImage(systemName: "wave.3.up"),
-                                                            attributes: self.hostingOrJoiningState == .hosting ? .disabled : []) { handler in
-                            self.hostingOrJoiningState = .hosting
-                            advertiser.startAdvertisingPeer()
-                        }
-                        
-                        let joinAction: UIAction = UIAction(title: self.hostingOrJoiningState == .joined ? "Joined" : "Join",
-                                                            image: UIImage(systemName: "wave.3.down"),
-                                                            attributes: self.hostingOrJoiningState == .joined ? .disabled : []) { handler in
-                            self.hostingOrJoiningState = .joined
-                            browser.startBrowsingForPeers()
-                        }
-                        
-                        var children: [UIMenuElement] = []
-                        
-                        switch self.hostingOrJoiningState {
-                        case .disconnected:
-                            children = [hostAction, joinAction]
-                        case .hosting:
-                            children = [hostAction]
-                        case .joined:
-                            children = [joinAction]
-                        }
-                        
-                        if self.hostingOrJoiningState != .disconnected && session.connectedPeers.count > 0 {
-                            children.append(leaveAction)
-                        }
-                        
-                        if UserDefaults.standard.bool(forKey: "extraFeaturesPurchased") {
-                            completion([UIMenu(options: .displayInline, preferredElementSize: .medium, children: children)])
-                        } else {
+                        guard UserDefaults.standard.bool(forKey: "extraFeaturesPurchased") else {
                             completion([
-                                UIAction(title: "P2P Multiplayer", subtitle: "Extra Feature", image: UIImage(systemName: "bag")) { action in
+                                UIAction(title: "Multiplayer", subtitle: "Extra Feature", image: UIImage(systemName: "bag")) { action in
                                     if let tabController: TabController = self.tabBarController as? TabController {
                                         tabController.switchSettingsSnapshot(for: .application)
                                         tabController.selectedIndex = .settingsController
                                     }
                                 }
                             ])
+                            return
                         }
+                        
+                        completion([UIMenu(options: .displayInline, preferredElementSize: .medium, children: self.multiplayerMenuElements())])
                     }
                 ]))
             ], representativeItem: nil)
@@ -454,6 +413,8 @@ class GamesController : UICollectionViewController {
             browser.delegate = self
             session.delegate = self
         }
+        
+        configureLink()
     }
     
     override func viewWillAppear(_ animated: Bool) {
@@ -542,15 +503,7 @@ class GamesController : UICollectionViewController {
                         tabController.switchEmulationController(with: controller)
                         tabController.switchSettingsSnapshot(for: selectedSnapshot)
                         
-                        let encoder: JSONEncoder = JSONEncoder()
-                        do {
-                            let packet: P2P.Packet = P2P.Packet(data: Data(), dataType: .prepare(.cherry))
-                            if let session: MCSession, session.connectedPeers.count > 0 {
-                                try session.send(encoder.encode(packet), toPeers: session.connectedPeers, with: .reliable)
-                            }
-                        } catch {
-                            print(error, error.localizedDescription)
-                        }
+                        self.announceGameToGuests(system: .cherry)
                     }
                 }
             case .cytrus(let item):
@@ -575,6 +528,8 @@ class GamesController : UICollectionViewController {
                         let controller = CytrusController()
                         tabController.switchEmulationController(with: controller)
                         tabController.switchSettingsSnapshot(for: selectedSnapshot)
+                        
+                        self.announceGameToGuests(system: .cytrus)
                     }
                 }
             case .durian(let item):
@@ -719,15 +674,7 @@ class GamesController : UICollectionViewController {
                         tabController.switchEmulationController(with: controller)
                         tabController.switchSettingsSnapshot(for: selectedSnapshot)
                         
-                        let encoder: JSONEncoder = JSONEncoder()
-                        do {
-                            let packet: P2P.Packet = P2P.Packet(data: Data(), dataType: .prepare(.mandarine))
-                            if let session: MCSession, session.connectedPeers.count > 0 {
-                                try session.send(encoder.encode(packet), toPeers: session.connectedPeers, with: .reliable)
-                            }
-                        } catch {
-                            print(error, error.localizedDescription)
-                        }
+                        self.announceGameToGuests(system: .mandarine)
                     }
                 }
             case .mango(let item):
@@ -764,15 +711,7 @@ class GamesController : UICollectionViewController {
                     tabController.switchEmulationController(with: plumController)
                     tabController.switchSettingsSnapshot(for: .plum)
                     
-                    let encoder: JSONEncoder = JSONEncoder()
-                    do {
-                        let packet: P2P.Packet = P2P.Packet(data: Data(), dataType: .prepare(.plum))
-                        if let session: MCSession, session.connectedPeers.count > 0 {
-                            try session.send(encoder.encode(packet), toPeers: session.connectedPeers, with: .reliable)
-                        }
-                    } catch {
-                        print(error, error.localizedDescription)
-                    }
+                    self.announceGameToGuests(system: .plum)
                 }
             case .soursop(let item):
                 tabController.item = LibraryItem.soursop(item)
@@ -1206,6 +1145,379 @@ extension GamesController : UIDocumentPickerDelegate, UINavigationControllerDele
     }
 }
 
+extension GamesController {
+    /// Everything the multiplayer button, the relay and the nearby session need
+    /// in one place. Emulation controllers only ever see `LinkManager`.
+    func configureLink() {
+        guard let session else {
+            return
+        }
+        
+        LinkManager.shared.attach(session: session)
+        LinkManager.shared.onEvent = { event in
+            Task { @MainActor in
+                self.handle(linkEvent: event)
+            }
+        }
+        
+    }
+    
+    // MARK: Link Play (3DS)
+    
+    /// Citra style link play: every player runs the game, only the emulated local wireless traffic is
+    /// forwarded through a room. This is what 3DS games actually use for local multiplayer, so it
+    /// needs the matching game on both sides instead of the streaming mode above.
+    func linkPlayMenu() -> UIMenu {
+        #if CYTRUS_NETPLAY
+        let netplay: CitraNetplay = CitraNetplay.shared
+        
+        if netplay.isActive {
+            return UIMenu(title: "Link Play (3DS)", image: UIImage(systemName: "person.2.wave.2"), children: [
+                UIAction(title: netplay.statusDescription,
+                         subtitle: netplay.isHosting ? "Room is listed in the lobby" : nil,
+                         attributes: .disabled) { action in },
+                UIAction(title: netplay.isHosting ? "Close Room" : "Leave Room",
+                         image: UIImage(systemName: "wifi.slash"),
+                         attributes: .destructive) { action in
+                    Task { @MainActor in
+                        await netplay.leave()
+                    }
+                }
+            ])
+        }
+        
+        return UIMenu(title: "Link Play (3DS)", image: UIImage(systemName: "person.2.wave.2"), children: [
+            UIAction(title: "Open Rooms…", image: UIImage(systemName: "list.bullet.rectangle")) { action in
+                self.presentLinkPlay()
+            },
+            UIAction(title: "Host a Room…", image: UIImage(systemName: "wave.3.up")) { action in
+                self.presentLinkPlay()
+            }
+        ])
+        #else
+        return UIMenu(title: "Link Play (3DS)", image: UIImage(systemName: "person.2.slash"), children: [
+            UIAction(title: "Not available in this build",
+                     subtitle: "Requires the Cytrus netplay patch",
+                     attributes: .disabled) { action in },
+            UIAction(title: "How to Enable…", image: UIImage(systemName: "questionmark.circle")) { action in
+                self.presentError("Link play uses Citra's network rooms, which need the Cytrus patch in Tools/cytrus-netplay and the CYTRUS_NETPLAY compilation condition. See CITRA_NETPLAY.md.")
+            }
+        ])
+        #endif
+    }
+    
+    func presentLinkPlay() {
+        #if CYTRUS_NETPLAY
+        // Rooms live in the core, which only exists for the 3DS, so the manager is wired up on demand
+        if let tabController: TabController = tabBarController as? TabController {
+            CitraNetplay.shared.attach(system: tabController.gamePopulationManager.cytrusSystem)
+            CitraNetplay.shared.refresh()
+        }
+        
+        let navigationController: UINavigationController = .init(rootViewController: CytrusNetplayController())
+        navigationController.modalPresentationStyle = .formSheet
+        present(navigationController, animated: true)
+        #endif
+    }
+    
+    func handle(linkEvent: LinkManager.Event) {
+        switch linkEvent {
+        case .state(let state):
+            if state == .disconnected {
+                hostingOrJoiningState = .disconnected
+                advertiser?.stopAdvertisingPeer()
+                browser?.stopBrowsingForPeers()
+            }
+            
+            updateNetworkBarButton()
+            emulationController()?.linkStateDidChange(state)
+            
+            // Someone just arrived, tell them what the host is playing.
+            if state.isConnected, LinkManager.shared.role == .host, let announcedSystem {
+                announceGameToGuests(system: announcedSystem)
+            }
+        case .room(let room):
+            updateNetworkBarButton()
+            if let room, LinkManager.shared.role == .host {
+                presentRoomCode(room)
+            }
+        case .payload(let data):
+            multiplayerDidReceive(data: data)
+        case .failure(let message):
+            presentError(message)
+        }
+    }
+    
+    func emulationController() -> ScreensController? {
+        guard let tabController: TabController = tabBarController as? TabController else {
+            return nil
+        }
+        
+        if #available(iOS 18.0, *) {
+            return tabController.tabs[.emulationController].viewController as? ScreensController
+        } else {
+            return tabController.viewControllers?[.emulationController] as? ScreensController
+        }
+    }
+    
+    func updateNetworkBarButton() {
+        let barButtonItem: UIBarButtonItem? = navigationItem.trailingItemGroups.last?.barButtonItems.first
+        if let barButtonItem {
+            barButtonItem.tintColor = LinkManager.shared.state == .disconnected ? nil : .tintColor
+        }
+    }
+    
+    // MARK: Menu
+    
+    func multiplayerMenuElements() -> [UIMenuElement] {
+        let manager: LinkManager = LinkManager.shared
+        let isConnected: Bool = manager.state != .disconnected
+        
+        let status: UIAction = UIAction(title: manager.statusDescription,
+                                        subtitle: manager.room.map { room in "Room \(room)" },
+                                        image: UIImage(systemName: isConnected ? "network" : "network.slash"),
+                                        attributes: .disabled) { action in }
+        
+        let linkPlay: UIMenu = linkPlayMenu()
+        
+        // Streaming a game and forwarding its local wireless traffic at the same time would fight
+        // over the same input and screens, so only one of them is offered
+        #if CYTRUS_NETPLAY
+        let linkPlayIsActive: Bool = CitraNetplay.shared.isActive
+        #else
+        let linkPlayIsActive: Bool = false
+        #endif
+        
+        guard isConnected else {
+            let nearby: UIMenu = UIMenu(title: "Nearby", image: UIImage(systemName: "wifi"), children: [
+                UIAction(title: "Host", image: UIImage(systemName: "wave.3.up")) { action in
+                    self.startNearby(as: .host)
+                },
+                UIAction(title: "Join", image: UIImage(systemName: "wave.3.down")) { action in
+                    self.startNearby(as: .guest)
+                }
+            ])
+            
+            let internet: UIMenu = UIMenu(title: "Internet", image: UIImage(systemName: "globe"), children: [
+                UIAction(title: "Host with Room Code", image: UIImage(systemName: "globe.badge.chevron.backward")) { action in
+                    self.startInternetHosting()
+                },
+                UIAction(title: "Join with Code…", image: UIImage(systemName: "rectangle.and.pencil.and.ellipsis")) { action in
+                    self.promptJoinRoom()
+                }
+            ])
+            
+            var elements: [UIMenuElement] = linkPlayIsActive ? [status, linkPlay] : [status, nearby, internet, linkPlay]
+            if RelayAddress.stored != nil {
+                elements.append(UIAction(title: "Change Relay…", image: UIImage(systemName: "server.rack")) { action in
+                    self.promptForRelayAddress { address in }
+                })
+            }
+            return elements
+        }
+        
+        var elements: [UIMenuElement] = [status, linkPlay]
+        if let room: String = manager.room {
+            elements.append(UIAction(title: "Room Code", subtitle: room, image: UIImage(systemName: "number.square")) { action in
+                self.presentRoomCode(room)
+            })
+        }
+        elements.append(UIAction(title: "Leave", image: UIImage(systemName: "network.slash"), attributes: .destructive) { action in
+            self.leaveMultiplayer()
+        })
+        return elements
+    }
+    
+    // MARK: Nearby
+    
+    func startNearby(as role: LinkManager.Role) {
+        guard let advertiser, let browser else {
+            return
+        }
+        
+        switch role {
+        case .host:
+            hostingOrJoiningState = .hosting
+            advertiser.startAdvertisingPeer()
+        case .guest:
+            hostingOrJoiningState = .joined
+            browser.startBrowsingForPeers()
+        }
+        
+        LinkManager.shared.beginNearby(as: role)
+        updateNetworkBarButton()
+    }
+    
+    // MARK: Internet
+    
+    func startInternetHosting() {
+        relayAddress { address in
+            self.hostingOrJoiningState = .hosting
+            LinkManager.shared.beginHosting(overInternetAt: address)
+            self.updateNetworkBarButton()
+        }
+    }
+    
+    func promptJoinRoom() {
+        relayAddress { address in
+            let alertController: UIAlertController = UIAlertController(title: "Join Game",
+                                                                      message: "Enter the six character room code shown on the host",
+                                                                      preferredStyle: .alert)
+            alertController.addTextField { textField in
+                textField.placeholder = "ABC123"
+                textField.autocapitalizationType = .allCharacters
+                textField.autocorrectionType = .no
+                textField.keyboardType = .asciiCapable
+                textField.textContentType = .oneTimeCode
+            }
+            
+            alertController.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alertController.addAction(UIAlertAction(title: "Join", style: .default) { action in
+                guard let text: String = alertController.textFields?.first?.text,
+                      let room: String = RoomCode.normalized(text) else {
+                    self.presentError("Room codes are six characters, for example ABC123")
+                    return
+                }
+                
+                self.hostingOrJoiningState = .joined
+                LinkManager.shared.beginJoining(overInternetAt: address, room: room)
+                self.updateNetworkBarButton()
+            })
+            self.present(alertController, animated: true)
+        }
+    }
+    
+    func relayAddress(completion: @escaping (RelayAddress) -> Void) {
+        if let stored: RelayAddress = RelayAddress.stored {
+            completion(stored)
+        } else {
+            promptForRelayAddress(completion: completion)
+        }
+    }
+    
+    func promptForRelayAddress(completion: @escaping (RelayAddress) -> Void) {
+        let alertController: UIAlertController = UIAlertController(title: "Relay Address",
+                                                                  message: "Enter the address of a Folium relay, for example relay.example.com:7777. The Folium repository includes a relay you can run yourself in Tools/folium-relay.",
+                                                                  preferredStyle: .alert)
+        alertController.addTextField { textField in
+            textField.placeholder = "relay.example.com:7777"
+            textField.text = RelayAddress.stored?.display
+            textField.autocapitalizationType = .none
+            textField.autocorrectionType = .no
+            textField.keyboardType = .URL
+        }
+        
+        alertController.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alertController.addAction(UIAlertAction(title: "Save", style: .default) { action in
+            guard let text: String = alertController.textFields?.first?.text,
+                  let address: RelayAddress = RelayAddress(raw: text) else {
+                self.presentError("That does not look like an address, try relay.example.com:7777")
+                return
+            }
+            
+            RelayAddress.stored = address
+            completion(address)
+        })
+        present(alertController, animated: true)
+    }
+    
+    // MARK: Shared
+    
+    func leaveMultiplayer() {
+        advertiser?.stopAdvertisingPeer()
+        browser?.stopBrowsingForPeers()
+        hostingOrJoiningState = .disconnected
+        LinkManager.shared.leave()
+        updateNetworkBarButton()
+    }
+    
+    /// Tells everyone already connected which game the host just started, so a
+    /// guest can swap in the matching controller-only screen.
+    func announceGameToGuests(system: System) {
+        guard LinkManager.shared.role != .guest else {
+            return
+        }
+        
+        guard LinkManager.shared.isConnected || !(session?.connectedPeers.isEmpty ?? true) else {
+            return
+        }
+        
+        announcedSystem = system
+        
+        let encoder: JSONEncoder = JSONEncoder()
+        do {
+            let packet: P2P.Packet = P2P.Packet(data: Data(), dataType: .prepare(system))
+            LinkManager.shared.send(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
+        }
+    }
+    
+    func multiplayerDidReceive(data: Data) {
+        let decoder: JSONDecoder = JSONDecoder()
+        guard let packet: P2P.Packet = try? decoder.decode(P2P.Packet.self, from: data) else {
+            return
+        }
+        
+        if case .prepare(let system) = packet.dataType {
+            // The host is the only one that runs a core, a guest becomes controls.
+            guard LinkManager.shared.role != .host else {
+                return
+            }
+            
+            prepareGuestControls(for: system)
+            return
+        }
+        
+        emulationController()?.handle(data: data)
+    }
+    
+    func prepareGuestControls(for system: System) {
+        guard let tabController: TabController = tabBarController as? TabController else {
+            return
+        }
+        
+        switch system {
+        case .cherry:
+            let controller: CherryMPController = CherryMPController()
+            controller.system = .cherry
+            tabController.switchEmulationController(with: controller)
+        case .cytrus:
+            let controller: CytrusMPController = CytrusMPController()
+            controller.system = .cytrus
+            tabController.switchEmulationController(with: controller)
+        case .mandarine:
+            let controller: MandarineMPController = MandarineMPController()
+            controller.system = .mandarine
+            tabController.switchEmulationController(with: controller)
+        case .plum:
+            let controller: PlumMPController = PlumMPController()
+            controller.system = .plum
+            tabController.switchEmulationController(with: controller)
+        default:
+            break
+        }
+    }
+    
+    func presentRoomCode(_ room: String) {
+        let alertController: UIAlertController = UIAlertController(title: "Room \(room)",
+                                                                  message: "Friends on Folium can join this game from anywhere with that code",
+                                                                  preferredStyle: .alert)
+        alertController.addAction(UIAlertAction(title: "Copy", style: .default) { action in
+            UIPasteboard.general.string = room
+        })
+        alertController.addAction(UIAlertAction(title: "Dismiss", style: .cancel))
+        alertController.preferredAction = alertController.actions.first
+        present(alertController, animated: true)
+    }
+    
+    func presentError(_ message: String) {
+        let alertController: UIAlertController = UIAlertController(title: "Multiplayer", message: message, preferredStyle: .alert)
+        alertController.addAction(UIAlertAction(title: "Dismiss", style: .cancel))
+        present(alertController, animated: true)
+    }
+}
+
 extension GamesController : MCNearbyServiceAdvertiserDelegate {
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
                                 withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
@@ -1225,15 +1537,8 @@ extension GamesController : MCNearbyServiceBrowserDelegate {
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
         Task { @MainActor in
             hostingOrJoiningState = .disconnected
-            
-            let barButtonItem: UIBarButtonItem? = self.navigationItem.trailingItemGroups.last?.barButtonItems.first
-            if let barButtonItem: UIBarButtonItem {
-                barButtonItem.tintColor = if hostingOrJoiningState == .disconnected {
-                    nil
-                } else {
-                    .tintColor
-                }
-            }
+            LinkManager.shared.updateNearby(peers: self.session?.connectedPeers.count ?? 0)
+            self.updateNetworkBarButton()
         }
     }
 }
@@ -1252,15 +1557,9 @@ extension GamesController : MCSessionDelegate {
                 break
             }
             
-            let barButtonItem: UIBarButtonItem? = self.navigationItem.trailingItemGroups.last?.barButtonItems.first
-            if let barButtonItem: UIBarButtonItem {
-                barButtonItem.tintColor = if hostingOrJoiningState == .disconnected {
-                    nil
-                } else {
-                    .tintColor
-                }
-            }
-
+            LinkManager.shared.updateNearby(peers: session.connectedPeers.count)
+            self.updateNetworkBarButton()
+            
             // Forward to the active emulation controller; the tab lookup must happen on the main actor
             if let tabController: TabController = tabBarController as? TabController {
                 if #available(iOS 18.0, *) {
@@ -1273,55 +1572,8 @@ extension GamesController : MCSessionDelegate {
     }
     
     nonisolated func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        let decoder: JSONDecoder = JSONDecoder()
-        do {
-            let packet: P2P.Packet = try decoder.decode(P2P.Packet.self, from: data)
-            switch packet.dataType {
-            case .prepare(.cherry):
-                Task { @MainActor in
-                    let cherryController: CherryMPController = CherryMPController()
-                    cherryController.system = .cherry
-                    if let tabController: TabController = tabBarController as? TabController {
-                        tabController.switchEmulationController(with: cherryController)
-                    }
-                }
-            case .prepare(.plum):
-                Task { @MainActor in
-                    let plumController: PlumMPController = PlumMPController()
-                    plumController.system = .plum
-                    if let tabController: TabController = tabBarController as? TabController {
-                        tabController.switchEmulationController(with: plumController)
-                    }
-                }
-            case .prepare(.mandarine):
-                Task { @MainActor in
-                    let mandarineController: MandarineMPController = MandarineMPController()
-                    mandarineController.system = .mandarine
-                    if let tabController: TabController = tabBarController as? TabController {
-                        tabController.switchEmulationController(with: mandarineController)
-                    }
-                }
-            default:
-                break
-            }
-        } catch {
-            print(error, error.localizedDescription)
-        }
-
-        // Forward to the active emulation controller; the tab lookup must happen on the main actor.
-        // MCSession/MCPeerID are thread-safe but not marked Sendable
-        nonisolated(unsafe) let session: MCSession = session
-        nonisolated(unsafe) let peerID: MCPeerID = peerID
-
-        Task { @MainActor in
-            if let tabController: TabController = tabBarController as? TabController {
-                if #available(iOS 18.0, *) {
-                    if let emulationController: ScreensController = tabController.tabs[.emulationController].viewController as? ScreensController {
-                        emulationController.session(session, didReceive: data, fromPeer: peerID)
-                    }
-                }
-            }
-        }
+        // One receive path for both transports.
+        LinkManager.shared.received(data)
     }
     
     nonisolated func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String,

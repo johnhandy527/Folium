@@ -1174,6 +1174,23 @@ extension SettingsController : SettingDelegate {
             break
         case .cytrus:
             Task {
+                if let pretendoItem = CytrusSettingsItems.pretendoItem(for: item.key) {
+                    // Pretendo is applied as a group: User Defaults plus the files and settings the
+                    // Cytrus core reads, which also covers the LLE modules it requires
+                    switch item {
+                    case let boolSetting as BoolSetting:
+                        boolSetting.value = UserDefaults.standard.bool(forKey: boolSetting.key)
+                    case let inputStringSetting as InputStringSetting:
+                        inputStringSetting.value = UserDefaults.standard.string(forKey: inputStringSetting.key)
+                    default:
+                        break
+                    }
+                    
+                    pretendoItem.persist(from: item)
+                    await Pretendo.apply(to: tabController.gamePopulationManager.cytrusSystem)
+                    return
+                }
+                
                 switch item {
                 case let boolSetting as BoolSetting:
                     boolSetting.value = UserDefaults.standard.bool(forKey: boolSetting.key)

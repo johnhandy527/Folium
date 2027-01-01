@@ -1,0 +1,232 @@
+name: Build IPA
+
+# Builds the iOS app on a macOS runner and always attaches an Xcode packaging probe report, so a
+# failed build says which of the prerequisites is missing instead of just "linker error".
+#
+# Manual only: macOS runners are the expensive kind, and the externals take a long time to build.
+# See BUILDING.md for the prerequisite list and Tools/build-ipa.sh for the local equivalent.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe reports the environment and stops, build also archives an IPA"
+        type: choice
+        options: [build, probe]
+        default: build
+      runner:
+        description: "macOS runner label"
+        type: choice
+        options: [macos-15, macos-14, macos-latest]
+        default: macos-15
+      submodules:
+        description: "all checks out every submodule (slow, needed to build), none is enough to probe"
+        type: choice
+        options: [all, none]
+        default: all
+      netplay:
+        description: "compile Citra link play (needs the Cytrus patch, otherwise the build fails)"
+        type: boolean
+        default: false
+      export_method:
+        description: "unsigned needs no secrets; the signed methods need the certificate secrets"
+        type: choice
+        options: [unsigned, development, ad-hoc, app-store]
+        default: unsigned
+      team_id:
+        description: "Apple Developer team id, required for the signed methods"
+        type: string
+        default: ""
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: ${{ inputs.mode }} / ${{ inputs.export_method }} / ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+
+    env:
+      MODE: ${{ inputs.mode }}
+      NETPLAY: ${{ inputs.netplay }}
+      EXPORT_METHOD: ${{ inputs.export_method }}
+      TEAM_ID: ${{ inputs.team_id }}
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: ${{ inputs.submodules == 'all' && 'recursive' || 'false' }}
+          persist-credentials: false
+
+      - name: Sibling Swift packages
+        run: |
+          set -euo pipefail
+          parent="$(cd "$GITHUB_WORKSPACE/.." && pwd)"
+          echo "workspace: $GITHUB_WORKSPACE"
+          echo "parent:    $parent"
+          for repo in folium-app/SharedDependencies jarrodnorwell/AntiqueKit; do
+            name="${repo#*/}"
+            rm -rf "$parent/$name"
+            git clone --depth 1 --recurse-submodules --shallow-submodules \
+              "https://github.com/$repo" "$parent/$name"
+            echo "$name: $(git -C "$parent/$name" rev-parse --short HEAD)"
+          done
+
+      - name: Xcode packaging probe
+        run: |
+          set -uo pipefail
+          Tools/probe-xcode.sh 2>&1 | tee "$RUNNER_TEMP/probe.txt"
+          {
+            echo "### Xcode packaging probe"
+            echo ""
+            echo '```'
+            cat "$RUNNER_TEMP/probe.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Probe artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-package-probe
+          path: ${{ runner.temp }}/probe.txt
+          if-no-files-found: warn
+
+      - name: Generate external projects
+        if: inputs.mode == 'build'
+        continue-on-error: true
+        run: |
+          # Best effort: each fork generates its own build/<name>.xcodeproj with its own tooling.
+          # Whatever this misses is reported by the preflight step below.
+          set -uo pipefail
+          try() { printf '\n-- %s\n' "$*"; "$@" 2>&1 | tail -20; }
+
+          if [ -x externals/PPSSPP/PPSSPPKit/fetch_submodules.sh ]; then
+            try ./externals/PPSSPP/PPSSPPKit/fetch_submodules.sh
+          fi
+          if [ -x externals/PPSSPP/PPSSPPKit/generate.sh ]; then
+            ( cd externals/PPSSPP && try ./PPSSPPKit/generate.sh )
+          fi
+
+          for pair in externals/Cemu externals/Ludara externals/RPCS3 externals/Vion; do
+            [ -d "$pair" ] || continue
+            if [ -f "$pair/CMakeLists.txt" ]; then
+              try cmake -S "$pair" -B "$pair/build" -G Xcode \
+                -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO
+            fi
+          done
+
+          echo
+          echo "generated projects:"
+          find externals -maxdepth 3 -name "*.xcodeproj" -print 2>/dev/null | sort || true
+
+      - name: Import signing identity
+        if: inputs.mode == 'build' && inputs.export_method != 'unsigned'
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.BUILD_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CERTIFICATE_BASE64:-}" ]; then
+            echo "::error::export_method=$EXPORT_METHOD needs the BUILD_CERTIFICATE_BASE64, BUILD_CERTIFICATE_PASSWORD and BUILD_PROVISIONING_PROFILE_BASE64 secrets. Use export_method=unsigned, or add them, see BUILDING.md."
+            exit 1
+          fi
+
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          password="$(openssl rand -base64 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+
+          certificate="$RUNNER_TEMP/certificate.p12"
+          echo "$CERTIFICATE_BASE64" | base64 --decode > "$certificate"
+          security import "$certificate" -k "$keychain" -P "$CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+
+          profiles="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$profiles"
+          echo "$PROFILE_BASE64" | base64 --decode > "$profiles/build.mobileprovision"
+
+          security find-identity -v -p codesigning "$keychain"
+
+      - name: Preflight
+        if: inputs.mode == 'build'
+        run: Tools/build-ipa.sh --dry-run --no-submodules
+
+      - name: Build IPA
+        id: build
+        if: inputs.mode == 'build'
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+
+          set -- --no-submodules
+          [ "$NETPLAY" = "true" ] && set -- "$@" --netplay
+          if [ "$EXPORT_METHOD" != "unsigned" ]; then
+            set -- "$@" --method "$EXPORT_METHOD"
+            [ -n "$TEAM_ID" ] && set -- "$@" --team "$TEAM_ID"
+          fi
+
+          echo "building: Tools/build-ipa.sh $*"
+          Tools/build-ipa.sh "$@" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          status=${PIPESTATUS[0]:-$?}
+          echo "build exit status: $status"
+          exit "$status"
+
+      - name: IPA artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: folium-ipa-${{ inputs.export_method }}
+          path: |
+            build/ipa/*.ipa
+            build/ipa/export/*.ipa
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Build log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            ${{ runner.temp }}/build.log
+            build/ipa/ExportOptions.plist
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### Result"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| mode | $MODE |"
+            echo "| export method | $EXPORT_METHOD |"
+            echo "| runner | ${{ inputs.runner }} |"
+            echo "| submodules | ${{ inputs.submodules }} |"
+            echo "| netplay | $NETPLAY |"
+            echo "| build step | ${{ steps.build.outcome || 'not run' }} |"
+            ipa=$(ls build/ipa/*.ipa 2>/dev/null | head -1 || true)
+            [ -n "$ipa" ] && echo "| ipa | \`$ipa\` ($(du -h "$ipa" | cut -f1)) |" || echo "| ipa | not produced |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if the build failed
+        if: inputs.mode == 'build' && steps.build.outcome == 'failure'
+        run: |
+          echo "::error::the archive did not build, see the probe report and build log artifacts"
+          tail --lines=40 "$RUNNER_TEMP/build.log" || true
+          exit 1
