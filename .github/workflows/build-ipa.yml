@@ -250,6 +250,36 @@ jobs:
           path: ${{ runner.temp }}/probe.txt
           if-no-files-found: warn
 
+      # Cytrus renders with Vulkan and the project searches $(HOME)/VulkanSDK/1.4.363.0/macOS/include,
+      # a directory that only exists on a machine with the LunarG SDK installed. Vulkan-Headers from
+      # Homebrew provides vulkan.h and vulkan.hpp, so they are linked into the path the project uses.
+      - name: Vulkan headers
+        if: inputs.mode == 'build'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          set -uo pipefail
+          version=$(grep -o 'VulkanSDK/[0-9.]*/macOS/include' Folium.xcodeproj/project.pbxproj | head -1 | cut -d/ -f2)
+          version=${version:-1.4.363.0}
+          dest="$HOME/VulkanSDK/$version/macOS/include"
+
+          if [ -d "$dest/vulkan" ]; then
+            echo "::notice::Vulkan headers already at $dest"
+            exit 0
+          fi
+
+          brew install vulkan-headers >"$RUNNER_TEMP/brew-vulkan.log" 2>&1 || \
+            echo "::warning::brew install vulkan-headers failed, see the step log"
+
+          prefix=$(brew --prefix 2>/dev/null || echo /opt/homebrew)
+          mkdir -p "$dest"
+          if [ -d "$prefix/include/vulkan" ]; then
+            ln -sfn "$prefix/include/vulkan" "$dest/vulkan"
+            echo "::notice::linked $prefix/include/vulkan into $dest (vulkan.hpp: $( [ -f "$prefix/include/vulkan/vulkan.hpp" ] && echo yes || echo no ))"
+          else
+            echo "::error::no vulkan headers available, Cytrus cannot compile"
+          fi
+
       - name: Generate external projects
         if: inputs.mode == 'build'
         continue-on-error: true
