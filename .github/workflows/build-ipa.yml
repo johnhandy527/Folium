@@ -149,6 +149,42 @@ jobs:
             | sed 's/^/::notice::Xcode /' || true
           sed -n 's/^ *disk *//p' "$RUNNER_TEMP/probe.txt" | head -1 | sed 's/^/::notice::disk /' || true
 
+      # xcodebuild refuses to open the project on the runner. Two candidates: the file's format
+      # (objectVersion 110, written by a newer Xcode than any installed here) or the five sub-project
+      # references whose files do not exist yet. This separates them.
+      - name: Project format probe
+        run: |
+          set -uo pipefail
+
+          if plutil -lint Folium.xcodeproj/project.pbxproj; then
+            echo "::notice::pbxproj is a well-formed plist"
+          else
+            echo "::error::pbxproj is not a well-formed plist"
+          fi
+
+          echo "::notice::objectVersion $(grep -o 'objectVersion = [0-9]*' Folium.xcodeproj/project.pbxproj | head -1), $(grep -c 'wrapper.pb-project' Folium.xcodeproj/project.pbxproj) sub-project references"
+
+          if out=$(xcodebuild -list -project Folium.xcodeproj 2>&1); then
+            echo "::notice::xcodebuild -list works as committed"
+          else
+            printf '%s\n' "$out" | head -6 | cut -c1-300 | sed 's/^/::error::as committed: /'
+          fi
+
+          # Same project, same location (so ../SharedDependencies still resolves), older format.
+          rm -rf FoliumFmt.xcodeproj
+          rsync -a Folium.xcodeproj/ FoliumFmt.xcodeproj/
+          sed -i '' -e 's/objectVersion = 110;/objectVersion = 77;/' \
+                    -e '/preferredProjectObjectVersion = 110;/d' \
+                    FoliumFmt.xcodeproj/project.pbxproj
+          if out=$(xcodebuild -list -project FoliumFmt.xcodeproj 2>&1); then
+            echo "::warning::the project opens as objectVersion 77: the installed Xcode is older than the format the file was saved in"
+            printf '%s\n' "$out" | sed -n '/Targets:/,/^$/p' | head -20 | sed 's/^ */::notice::target /'
+          else
+            echo "::error::objectVersion 77 does not help either, so the format is not the blocker"
+            printf '%s\n' "$out" | head -4 | cut -c1-300 | sed 's/^/::error::objectVersion 77: /'
+          fi
+          rm -rf FoliumFmt.xcodeproj
+
       - name: Probe artifact
         if: always()
         uses: actions/upload-artifact@v4
