@@ -224,53 +224,50 @@ jobs:
         continue-on-error: true
         timeout-minutes: 90
         run: |
-          # Best effort: each fork generates its own build/<name>.xcodeproj with its own tooling.
-          # Whatever this misses is reported by the preflight step below.
+          # Each fork ships its own generator; there is no common command. PPSSPP documents one,
+          # the others have CMakeLists.txt but no iOS preset, which is why this is best effort and
+          # every outcome is an annotation instead of a silent skip.
           set -uo pipefail
-          try() { printf '\n-- %s\n' "$*"; "$@" 2>&1 | tail -20; }
+          run() {
+            label=$1; shift
+            echo "-- $label"
+            if "$@" > "$RUNNER_TEMP/gen-$label.log" 2>&1; then
+              echo "::notice::$label succeeded"
+            else
+              reason=$(grep -iE "error|not found|cannot|failed" "$RUNNER_TEMP/gen-$label.log" | head -2 | tr '\n' ' ' | cut -c1-400)
+              echo "::warning::$label failed: $reason"
+            fi
+            tail -3 "$RUNNER_TEMP/gen-$label.log" | sed 's/^/   /' || true
+          }
 
-          if [ -x externals/PPSSPP/PPSSPPKit/fetch_submodules.sh ]; then
-            try ./externals/PPSSPP/PPSSPPKit/fetch_submodules.sh
-          fi
-          if [ -x externals/PPSSPP/PPSSPPKit/generate.sh ]; then
-            ( cd externals/PPSSPP && try ./PPSSPPKit/generate.sh )
+          # PPSSPP: PPSSPPKit/generate.sh writes PPSSPPKit/build/PPSSPPKit.xcodeproj once the
+          # emulator's own submodules are present.
+          if [ -d externals/PPSSPP ]; then
+            [ -x externals/PPSSPP/PPSSPPKit/fetch_submodules.sh ] && run ppsspp-submodules ./externals/PPSSPP/PPSSPPKit/fetch_submodules.sh
+            [ -x externals/PPSSPP/PPSSPPKit/generate.sh ] && run ppsspp-generate sh externals/PPSSPP/PPSSPPKit/generate.sh
           fi
 
-          for pair in externals/Cemu externals/Ludara externals/RPCS3 externals/Vion; do
-            [ -d "$pair" ] || { echo "-- $pair not checked out, skipped"; continue; }
+          # The rest have no documented iOS generator. Try the Xcode generator once, then say so.
+          for pair in externals/Cemu externals/RPCS3 externals/Vion; do
+            [ -d "$pair" ] || { echo "::warning::$pair is not checked out"; continue; }
             if [ ! -f "$pair/CMakeLists.txt" ]; then
-              echo "-- $pair has no CMakeLists.txt, needs its own build step"
+              echo "::warning::$pair has no CMakeLists.txt, it needs its own build recipe"
               continue
             fi
             if ! command -v cmake >/dev/null 2>&1; then
-              echo "::warning::cmake is not installed, cannot generate $pair"
+              echo "::warning::cmake is missing, cannot attempt $pair"
               continue
             fi
-            echo "-- cmake $pair"
-            if ! cmake -S "$pair" -B "$pair/build" -G Xcode \
-                   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-                   -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO > "$RUNNER_TEMP/cmake-$(basename "$pair").log" 2>&1; then
-              reason=$(grep -E "CMake Error|error" "$RUNNER_TEMP/cmake-$(basename "$pair").log" | head -2 | tr '\n' ' ' | cut -c1-400)
-              echo "::warning::cmake could not generate $pair: $reason"
-              tail -5 "$RUNNER_TEMP/cmake-$(basename "$pair").log" | sed 's/^/   /'
-            fi
+            run "$(basename "$pair")" cmake -S "$pair" -B "$pair/build" -G Xcode \
+              -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO
           done
+
+          [ -d externals/Ludara ] || echo "::error::externals/Ludara could not be cloned (https://github.com/ludara-emu/Ludara is gone), so yuzu.xcodeproj cannot exist"
 
           echo
           echo "generated projects:"
           find externals -maxdepth 3 -name "*.xcodeproj" -print 2>/dev/null | sort || true
-
-          for project in externals/Cemu/build/CemuCore.xcodeproj \
-                         externals/Ludara/build/yuzu.xcodeproj \
-                         externals/PPSSPP/PPSSPPKit/build/PPSSPPKit.xcodeproj \
-                         externals/RPCS3/build/RPCS3-iOS.xcodeproj \
-                         externals/Vion/build/Vita3K.xcodeproj; do
-            if [ -d "$project" ]; then
-              echo "::notice::generated $project"
-            else
-              echo "::warning::still missing $project"
-            fi
-          done
 
       - name: Import signing identity
         if: inputs.mode == 'build' && inputs.export_method != 'unsigned'
