@@ -228,6 +228,12 @@ jobs:
           # the others have CMakeLists.txt but no iOS preset, which is why this is best effort and
           # every outcome is an annotation instead of a silent skip.
           set -uo pipefail
+
+          if ! grep -q 'wrapper.pb-project' Folium.xcodeproj/project.pbxproj; then
+            echo "::notice::the project links no external sub-projects (Tools/subset-project.py has run), nothing to generate"
+            exit 0
+          fi
+
           run() {
             label=$1; shift
             echo "-- $label"

@@ -99,7 +99,8 @@ fi
 section "repository"
 if git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     ok "git $(git -C "$REPO_ROOT" rev-parse --short HEAD) on $(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD)"
-    uninitialised=$(git -C "$REPO_ROOT" submodule status 2>/dev/null | grep -c '^-' || true)
+    uninitialised=$(git -C "$REPO_ROOT" submodule status 2>/dev/null | grep '^-' \
+        | grep -vc 'externals/Ludara' || true)
     total=$(git -C "$REPO_ROOT" submodule status 2>/dev/null | wc -l | tr -d ' ')
     if [ "${uninitialised:-0}" -eq 0 ]; then
         ok "all $total submodules checked out"
@@ -150,8 +151,10 @@ for project in externals/Cemu/build/CemuCore.xcodeproj \
                externals/Vion/build/Vita3K.xcodeproj; do
     if [ -d "$REPO_ROOT/$project" ]; then
         ok "$project"
-    else
+    elif grep -q 'wrapper.pb-project' "$REPO_ROOT/Folium.xcodeproj/project.pbxproj" 2>/dev/null; then
         miss "$project not generated"
+    else
+        ok "$project not needed, the project links no sub-projects"
     fi
 done
 
