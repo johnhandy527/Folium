@@ -9,6 +9,8 @@
 			<string>ExtendedGamepad</string>
 		</dict>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Folium finds other Folium players nearby for local multiplayer.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_foliumlink._tcp</string>

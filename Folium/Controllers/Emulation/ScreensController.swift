@@ -12,6 +12,7 @@ import MultipeerConnectivity
 import UIKit
 
 import Cherry
+import Cytrus
 import Mandarine
 import Plum
 
@@ -220,6 +221,17 @@ class ScreensController : UIViewController {
             case .cherry:
                 primaryRenderingView = UIImageView()
                 primaryBackgroundRenderingView = UIImageView()
+            case .cytrus:
+                // A guest has no local core, so both screens are just pictures
+                // of what the host is emulating.
+                primaryRenderingView = UIImageView()
+                primaryBackgroundRenderingView = UIImageView()
+                
+                secondaryRenderingView = UIImageView()
+                secondaryBackgroundRenderingView = UIImageView()
+                
+                primaryRenderingView?.contentMode = .scaleAspectFit
+                secondaryRenderingView?.contentMode = .scaleAspectFit
             case .mandarine:
                 primaryRenderingView = UIImageView()
                 primaryBackgroundRenderingView = UIImageView()
@@ -407,116 +419,101 @@ class ScreensController : UIViewController {
     
     func applicationStateDidChange(_ applicationState: ApplicationState) async {}
     
+    /// Called when the multiplayer link connects, gains or loses peers.
+    func linkStateDidChange(_ state: LinkManager.State) {}
+    
     nonisolated func receive(frame: UIImage) {}
     nonisolated func receive(button: CherryButton, pressed: Bool) {}
     nonisolated func receive(button: MandarineButton, pressed: Bool) {}
     nonisolated func receive(button: PlumButton, pressed: Bool) {}
+    nonisolated func receive(button: CytrusButton, pressed: Bool) {}
+    nonisolated func receive(thumbstick: Int32, x: Float, y: Float) {}
+    nonisolated func receive(touch: P2P.Cytrus.Touch) {}
+    nonisolated func receive(frames: (primary: UIImage, secondary: UIImage)) {}
     
     nonisolated func send(button: CherryButton, pressed: Bool, system: System) {
-        guard let tabController: TabController = tabBarController as? TabController else {
-            return
-        }
-        
         let encoder: JSONEncoder = JSONEncoder()
-        if #available(iOS 18.0, *) {
-            guard let navigationController: UINavigationController = tabController.tabs[.gamesController].viewController as? UINavigationController,
-                  let gamesController: GamesController = navigationController.viewControllers.first as? GamesController else {
-                return
-            }
-            
-            guard let session: MCSession = gamesController.session, session.connectedPeers.count > 0 else {
-                return
-            }
-            
-            do {
-                let button: P2P.Cherry.Button = P2P.Cherry.Button(data: try encoder.encode(button), pressed: pressed)
-                let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(button), dataType: .button(system))
-                try session.send(encoder.encode(packet), toPeers: session.connectedPeers, with: .reliable)
-            } catch {
-                print(error, error.localizedDescription)
-            }
+        do {
+            let button: P2P.Cherry.Button = P2P.Cherry.Button(data: try encoder.encode(button), pressed: pressed)
+            let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(button), dataType: .button(system))
+            LinkManager.shared.send(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
+        }
+    }
+    
+    nonisolated func send(button: CytrusButton, pressed: Bool, system: System) {
+        let encoder: JSONEncoder = JSONEncoder()
+        do {
+            let button: P2P.Cytrus.Button = P2P.Cytrus.Button(button: button.int32, pressed: pressed)
+            let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(button), dataType: .button(system))
+            LinkManager.shared.send(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
+        }
+    }
+    
+    nonisolated func send(thumbstick: Int32, x: Float, y: Float, system: System) {
+        let encoder: JSONEncoder = JSONEncoder()
+        do {
+            let thumbstick: P2P.Cytrus.Thumbstick = P2P.Cytrus.Thumbstick(id: thumbstick, x: x, y: y)
+            let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(thumbstick), dataType: .thumbstick(system))
+            LinkManager.shared.send(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
+        }
+    }
+    
+    nonisolated func send(touch: P2P.Cytrus.Touch, system: System) {
+        let encoder: JSONEncoder = JSONEncoder()
+        do {
+            let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(touch), dataType: .touch(system))
+            LinkManager.shared.send(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
         }
     }
     
     nonisolated func send(button: MandarineButton, pressed: Bool, system: System) {
-        guard let tabController: TabController = tabBarController as? TabController else {
-            return
-        }
-        
         let encoder: JSONEncoder = JSONEncoder()
-        if #available(iOS 18.0, *) {
-            guard let navigationController: UINavigationController = tabController.tabs[.gamesController].viewController as? UINavigationController,
-                  let gamesController: GamesController = navigationController.viewControllers.first as? GamesController else {
-                return
-            }
-            
-            guard let session: MCSession = gamesController.session, session.connectedPeers.count > 0 else {
-                return
-            }
-            
-            do {
-                let button: P2P.Mandarine.Button = P2P.Mandarine.Button(data: try encoder.encode(button), pressed: pressed)
-                let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(button), dataType: .button(system))
-                try session.send(encoder.encode(packet), toPeers: session.connectedPeers, with: .reliable)
-            } catch {
-                print(error, error.localizedDescription)
-            }
+        do {
+            let button: P2P.Mandarine.Button = P2P.Mandarine.Button(data: try encoder.encode(button), pressed: pressed)
+            let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(button), dataType: .button(system))
+            LinkManager.shared.send(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
         }
     }
     
     nonisolated func send(button: PlumButton, pressed: Bool, system: System) {
-        guard let tabController: TabController = tabBarController as? TabController else {
-            return
-        }
-        
         let encoder: JSONEncoder = JSONEncoder()
-        if #available(iOS 18.0, *) {
-            guard let navigationController: UINavigationController = tabController.tabs[.gamesController].viewController as? UINavigationController,
-                  let gamesController: GamesController = navigationController.viewControllers.first as? GamesController else {
-                return
-            }
-            
-            guard let session: MCSession = gamesController.session, session.connectedPeers.count > 0 else {
-                return
-            }
-            
-            do {
-                let button: P2P.Plum.Button = P2P.Plum.Button(data: try encoder.encode(button), pressed: pressed)
-                let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(button), dataType: .button(system))
-                try session.send(encoder.encode(packet), toPeers: session.connectedPeers, with: .reliable)
-            } catch {
-                print(error, error.localizedDescription)
-            }
+        do {
+            let button: P2P.Plum.Button = P2P.Plum.Button(data: try encoder.encode(button), pressed: pressed)
+            let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(button), dataType: .button(system))
+            LinkManager.shared.send(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
         }
     }
     
+    /// Frames are JPEG encoded: a fraction of the size of a PNG and the guest
+    /// decodes them with `UIImage(data:)` either way.
     nonisolated func send(frame: UIImage, system: System) {
-        guard let tabController: TabController = tabBarController as? TabController else {
+        guard LinkManager.shared.isConnected else {
+            return
+        }
+        
+        guard let data: Data = frame.jpegData(compressionQuality: 0.6) ?? frame.pngData() else {
             return
         }
         
         let encoder: JSONEncoder = JSONEncoder()
-        if #available(iOS 18.0, *) {
-            guard let navigationController: UINavigationController = tabController.tabs[.gamesController].viewController as? UINavigationController,
-                  let gamesController: GamesController = navigationController.viewControllers.first as? GamesController else {
-                return
-            }
-            
-            guard let session: MCSession = gamesController.session, session.connectedPeers.count > 0 else {
-                return
-            }
-            
-            guard let data: Data = frame.pngData() else {
-                return
-            }
-            
-            do {
-                let frame: P2P.Frame = P2P.Frame(data: data)
-                let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(frame), dataType: .frame(system))
-                try session.send(encoder.encode(packet), toPeers: session.connectedPeers, with: .reliable)
-            } catch {
-                print(error, error.localizedDescription)
-            }
+        do {
+            let frame: P2P.Frame = P2P.Frame(data: data)
+            let packet: P2P.Packet = P2P.Packet(data: try encoder.encode(frame), dataType: .frame(system))
+            LinkManager.shared.sendFrame(try encoder.encode(packet))
+        } catch {
+            print(error, error.localizedDescription)
         }
     }
     
@@ -526,34 +523,62 @@ class ScreensController : UIViewController {
     }
     
     nonisolated func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        Task { @MainActor in
+            self.handle(data: data)
+        }
+    }
+    
+    /// Decodes a packet that arrived over any transport (nearby or internet).
+    func handle(data: Data) {
         let decoder: JSONDecoder = JSONDecoder()
         do {
             let packet: P2P.Packet = try decoder.decode(P2P.Packet.self, from: data)
+            
+            // Ignore packets that belong to a different core than the one showing.
+            let receivedSystem: System
             switch packet.dataType {
+            case .button(let system), .frame(let system), .prepare(let system), .thumbstick(let system), .touch(let system):
+                receivedSystem = system
+            }
+            
+            guard receivedSystem == self.system else {
+                return
+            }
+            
+            switch packet.dataType {
+            case .prepare(_):
+                // Handled by GamesController, which swaps in the guest controls.
+                break
             case .button(.cherry):
                 let button: P2P.Cherry.Button = try decoder.decode(P2P.Cherry.Button.self, from: packet.data)
                 self.receive(button: try decoder.decode(CherryButton.self, from: button.data), pressed: button.pressed)
-            case .frame(.cherry):
-                let frame: P2P.Frame = try decoder.decode(P2P.Frame.self, from: packet.data)
-                guard let image: UIImage = UIImage(data: frame.data) else {
+            case .button(.cytrus):
+                let payload: P2P.Cytrus.Button = try decoder.decode(P2P.Cytrus.Button.self, from: packet.data)
+                guard let button: CytrusButton = CytrusButton(rawValue: payload.button) else {
                     return
                 }
-                
-                self.receive(frame: image)
+                self.receive(button: button, pressed: payload.pressed)
             case .button(.mandarine):
                 let button: P2P.Mandarine.Button = try decoder.decode(P2P.Mandarine.Button.self, from: packet.data)
                 self.receive(button: try decoder.decode(MandarineButton.self, from: button.data), pressed: button.pressed)
-            case .frame(.mandarine):
-                let frame: P2P.Frame = try decoder.decode(P2P.Frame.self, from: packet.data)
-                guard let image: UIImage = UIImage(data: frame.data) else {
-                    return
-                }
-                
-                self.receive(frame: image)
             case .button(.plum):
                 let button: P2P.Plum.Button = try decoder.decode(P2P.Plum.Button.self, from: packet.data)
                 self.receive(button: try decoder.decode(PlumButton.self, from: button.data), pressed: button.pressed)
-            case .frame(.plum):
+            case .thumbstick(.cytrus):
+                let thumbstick: P2P.Cytrus.Thumbstick = try decoder.decode(P2P.Cytrus.Thumbstick.self, from: packet.data)
+                self.receive(thumbstick: thumbstick.id, x: thumbstick.x, y: thumbstick.y)
+            case .touch(.cytrus):
+                let touch: P2P.Cytrus.Touch = try decoder.decode(P2P.Cytrus.Touch.self, from: packet.data)
+                self.receive(touch: touch)
+            case .frame(.cytrus):
+                let frame: P2P.Cytrus.Frame = try decoder.decode(P2P.Cytrus.Frame.self, from: packet.data)
+                guard let primary: UIImage = UIImage(data: frame.top),
+                      let secondary: UIImage = UIImage(data: frame.bottom) else {
+                    return
+                }
+                
+                self.receive(frames: (primary: primary, secondary: secondary))
+            case .frame(_):
                 let frame: P2P.Frame = try decoder.decode(P2P.Frame.self, from: packet.data)
                 guard let image: UIImage = UIImage(data: frame.data) else {
                     return

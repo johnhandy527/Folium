@@ -316,6 +316,12 @@ class CytrusController : ControlsController {
         }
 #endif
         view.addConstraints(commonConstraints)
+        
+        // A guest may have joined before the game was started, in which case no
+        // link event will arrive to kick the stream off.
+        if LinkManager.shared.isConnected, LinkManager.shared.role == .host {
+            startStreamingScreens()
+        }
     }
     
     override func viewWillLayoutSubviews() {
@@ -385,6 +391,141 @@ class CytrusController : ControlsController {
         if case .cytrus(let item) = item {
             move(thumbstick: thumbstick, x: position.x, y: position.y, using: item.actorSystem)
         }
+    }
+
+    // MARK: Multiplayer
+
+    /// The host owns the emulation, so input from a guest is applied straight to
+    /// the running system. `index` does not exist on the 3DS, one controller is all
+    /// the hardware has.
+    override nonisolated func receive(button: CytrusButton, pressed: Bool) {
+        Task { @MainActor in
+            if pressed {
+                self.press(button: button)
+            } else {
+                self.release(button: button)
+            }
+        }
+    }
+    
+    override nonisolated func receive(thumbstick: Int32, x: Float, y: Float) {
+        Task { @MainActor in
+            self.move(thumbstick: thumbstick, position: (x: x, y: y))
+        }
+    }
+    
+    override nonisolated func receive(touch: P2P.Cytrus.Touch) {
+        Task { @MainActor in
+            self.apply(touch: touch)
+        }
+    }
+    
+    private func apply(touch: P2P.Cytrus.Touch) {
+        guard case .cytrus(let item) = item, let secondaryRenderingView else {
+            return
+        }
+        
+        let size: CGSize = secondaryRenderingView.bounds.size
+        guard size.width > 0, size.height > 0 else {
+            return
+        }
+        
+        let point: CGPoint = CGPoint(x: CGFloat(touch.x) * size.width, y: CGFloat(touch.y) * size.height)
+        switch touch.phase {
+        case .began:
+            Task {
+                await item.actorSystem.touchBegan(at: point)
+            }
+        case .moved:
+            Task {
+                await item.actorSystem.touchMoved(at: point)
+            }
+        case .ended:
+            Task {
+                await item.actorSystem.touchEnded()
+            }
+        }
+    }
+    
+    /// 3DS cores draw straight into a `CAMetalLayer` with no frame callback, so a
+    /// guest watches the host's screens through ReplayKit instead.
+    override func linkStateDidChange(_ state: LinkManager.State) {
+        guard LinkManager.shared.role == .host else {
+            ScreenStreamer.shared.stop()
+            return
+        }
+        
+        if state.isConnected {
+            startStreamingScreens()
+        } else {
+            ScreenStreamer.shared.stop()
+        }
+    }
+    
+    private func startStreamingScreens() {
+        let streamer: ScreenStreamer = ScreenStreamer.shared
+        guard streamer.isAvailable else {
+            return
+        }
+        
+        streamer.referenceSize = view.window?.bounds.size ?? view.bounds.size
+        streamer.cropRects = streamCropRects()
+        streamer.onFrame = { [weak self] primary, secondary in
+            Task { @MainActor in
+                self?.send(primary: primary, secondary: secondary)
+            }
+        }
+        streamer.start()
+    }
+    
+    /// Both screens travel in one packet so a guest always paints a matching
+    /// pair, and as JPEG because that is a fraction of a PNG's size.
+    private func send(primary: UIImage, secondary: UIImage) {
+        guard LinkManager.shared.isConnected else {
+            return
+        }
+        
+        guard let top: Data = primary.jpegData(compressionQuality: 0.55),
+              let bottom: Data = secondary.jpegData(compressionQuality: 0.55) else {
+            return
+        }
+        
+        let encoder: JSONEncoder = JSONEncoder()
+        do {
+            let frame: Data = try encoder.encode(P2P.Cytrus.Frame(top: top, bottom: bottom))
+            let packet: Data = try encoder.encode(P2P.Packet(data: frame, dataType: .frame(.cytrus)))
+            LinkManager.shared.sendFrame(packet)
+        } catch {
+            print(error, error.localizedDescription)
+        }
+    }
+    
+    /// Where both emulated screens sit in window coordinates, so a guest sees the
+    /// top and bottom screens and nothing else.
+    private func streamCropRects() -> (top: CGRect, bottom: CGRect)? {
+        guard let window: UIWindow = view.window,
+              let primaryBackgroundRenderingView,
+              let secondaryBackgroundRenderingView else {
+            return nil
+        }
+        
+        let top: CGRect = primaryBackgroundRenderingView.convert(primaryBackgroundRenderingView.bounds, to: window)
+        let bottom: CGRect = secondaryBackgroundRenderingView.convert(secondaryBackgroundRenderingView.bounds, to: window)
+        guard !top.isNull, !bottom.isNull, !top.isEmpty, !bottom.isEmpty else {
+            return nil
+        }
+        return (top, bottom)
+    }
+    
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        
+        guard ScreenStreamer.shared.hasFrames else {
+            return
+        }
+        
+        ScreenStreamer.shared.referenceSize = view.window?.bounds.size ?? view.bounds.size
+        ScreenStreamer.shared.cropRects = streamCropRects()
     }
     
     override func applicationStateDidChange(_ applicationState: ApplicationState) async {

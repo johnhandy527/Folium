@@ -1,0 +1,15 @@
+{
+  "name": "folium-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Room code relay that lets Folium play together over the internet",
+  "type": "commonjs",
+  "main": "relay.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node relay.js",
+    "test": "node test/protocol-test.js"
+  }
+}
