@@ -37,6 +37,10 @@ on:
         description: "Apple Developer team id, required for the signed methods"
         type: string
         default: ""
+      ios_target:
+        description: "IPHONEOS_DEPLOYMENT_TARGET; the cores use iOS 16 APIs, the project leaves it to Xcode"
+        type: string
+        default: "16.0"
 
 concurrency:
   group: build-ipa-${{ github.ref }}
@@ -56,6 +60,7 @@ jobs:
       NETPLAY: ${{ inputs.netplay }}
       EXPORT_METHOD: ${{ inputs.export_method }}
       TEAM_ID: ${{ inputs.team_id }}
+      IOS_TARGET: ${{ inputs.ios_target }}
 
     steps:
       - name: Check out
@@ -344,6 +349,7 @@ jobs:
 
           set -- --no-submodules
           [ "$NETPLAY" = "true" ] && set -- "$@" --netplay
+          [ -n "${IOS_TARGET:-}" ] && set -- "$@" --deployment-target "$IOS_TARGET"
           if [ "$EXPORT_METHOD" != "unsigned" ]; then
             set -- "$@" --method "$EXPORT_METHOD"
             [ -n "$TEAM_ID" ] && set -- "$@" --team "$TEAM_ID"

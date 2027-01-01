@@ -20,6 +20,7 @@ METHOD=""
 BUNDLE_ID=""
 NETPLAY=0
 SUBMODULES=1
+DEPLOYMENT_TARGET=
 DRY_RUN=0
 
 usage() {
@@ -32,6 +33,7 @@ Options:
   --team ID              DEVELOPMENT_TEAM used for signing
   --method NAME          app-store, ad-hoc, development or enterprise (signing only)
   --bundle-id ID         override PRODUCT_BUNDLE_IDENTIFIER
+  --deployment-target N  override IPHONEOS_DEPLOYMENT_TARGET (the cores need 16 or newer)
   --netplay              add the CYTRUS_NETPLAY compilation condition (needs the Cytrus patch)
   --no-submodules        do not run git submodule update
   --dry-run              run the preflight checks and print the commands, build nothing
@@ -46,6 +48,7 @@ while [ $# -gt 0 ]; do
         --team) TEAM=$2; shift 2 ;;
         --method) METHOD=$2; shift 2 ;;
         --bundle-id) BUNDLE_ID=$2; shift 2 ;;
+        --deployment-target) DEPLOYMENT_TARGET=$2; shift 2 ;;
         --netplay) NETPLAY=1; shift ;;
         --no-submodules) SUBMODULES=0; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
@@ -157,6 +160,10 @@ fi
 
 if [ -n "$BUNDLE_ID" ]; then
     set -- "$@" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"
+fi
+
+if [ -n "$DEPLOYMENT_TARGET" ]; then
+    set -- "$@" IPHONEOS_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET"
 fi
 
 if [ "$NETPLAY" -eq 1 ]; then
