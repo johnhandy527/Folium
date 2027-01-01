@@ -91,6 +91,13 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+          # Annotations are readable through the API, which makes a failed run diagnosable without
+          # downloading logs. GitHub caps them at 10 per level per step.
+          grep -E '\[XX\]' "$RUNNER_TEMP/probe.txt" | head -8 | sed 's/^ */::error::probe: /' || true
+          grep -E '\[!!\]' "$RUNNER_TEMP/probe.txt" | head -5 | sed 's/^ */::warning::probe: /' || true
+          sed -n 's/^ *xcodebuild: *//p' "$RUNNER_TEMP/probe.txt" | head -1 | sed 's/^/::notice::Xcode /' || true
+          sed -n 's/^ *disk *//p' "$RUNNER_TEMP/probe.txt" | head -1 | sed 's/^/::notice::disk /' || true
+
       - name: Probe artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -102,6 +109,7 @@ jobs:
       - name: Generate external projects
         if: inputs.mode == 'build'
         continue-on-error: true
+        timeout-minutes: 90
         run: |
           # Best effort: each fork generates its own build/<name>.xcodeproj with its own tooling.
           # Whatever this misses is reported by the preflight step below.
@@ -127,6 +135,18 @@ jobs:
           echo
           echo "generated projects:"
           find externals -maxdepth 3 -name "*.xcodeproj" -print 2>/dev/null | sort || true
+
+          for project in externals/Cemu/build/CemuCore.xcodeproj \
+                         externals/Ludara/build/yuzu.xcodeproj \
+                         externals/PPSSPP/PPSSPPKit/build/PPSSPPKit.xcodeproj \
+                         externals/RPCS3/build/RPCS3-iOS.xcodeproj \
+                         externals/Vion/build/Vita3K.xcodeproj; do
+            if [ -d "$project" ]; then
+              echo "::notice::generated $project"
+            else
+              echo "::warning::still missing $project"
+            fi
+          done
 
       - name: Import signing identity
         if: inputs.mode == 'build' && inputs.export_method != 'unsigned'
@@ -162,12 +182,23 @@ jobs:
 
       - name: Preflight
         if: inputs.mode == 'build'
-        run: Tools/build-ipa.sh --dry-run --no-submodules
+        timeout-minutes: 15
+        run: |
+          set -uo pipefail
+          if output=$(Tools/build-ipa.sh --dry-run --no-submodules 2>&1); then
+            printf '%s\n' "$output"
+            exit 0
+          fi
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -E '^  missing' | head -8 | sed 's/^ *missing *//' \
+            | while IFS= read -r row; do echo "::error::preflight: missing $row"; done
+          exit 1
 
       - name: Build IPA
         id: build
         if: inputs.mode == 'build'
         continue-on-error: true
+        timeout-minutes: 240
         run: |
           set -uo pipefail
 
@@ -182,6 +213,10 @@ jobs:
           Tools/build-ipa.sh "$@" 2>&1 | tee "$RUNNER_TEMP/build.log"
           status=${PIPESTATUS[0]:-$?}
           echo "build exit status: $status"
+          if [ "$status" -ne 0 ]; then
+            grep -E "(error|fatal error|Error):" "$RUNNER_TEMP/build.log" | head -6 \
+              | cut -c1-900 | while IFS= read -r row; do echo "::error::$row"; done || true
+          fi
           exit "$status"
 
       - name: IPA artifact
