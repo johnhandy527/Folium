@@ -361,8 +361,16 @@ jobs:
           fi
           echo "--- last 40 lines of the build log ---"
           tail -40 "$log" || true
-          echo "--- annotated ---"
-          tail -8 "$log" | cut -c1-600 | while IFS= read -r row; do
+
+          echo "--- every error/failure line ---"
+          grep -nE "error:|fatal error|failed|FAILED|Cannot|undefined" "$log" | tail -80 || true
+
+          # one annotation carries a lot more than ten; the message is flattened to one line
+          summary=$(grep -nE "error:|fatal error|failed|FAILED" "$log" | tail -60 | cut -c1-220 \
+            | tr '\n' '|' | cut -c1-6000)
+          [ -n "$summary" ] && echo "::error::build failures: $summary"
+
+          tail -6 "$log" | cut -c1-400 | while IFS= read -r row; do
             [ -n "$row" ] && echo "::error::last: $row"
           done
 
