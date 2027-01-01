@@ -459,9 +459,16 @@ jobs:
           echo "--- diagnostics ---"
           grep -nE "$diagnostics" "$log" | tail -40 || true
 
-          summary=$(grep -nE "$diagnostics" "$log" | tail -25 | cut -c1-260 \
-            | tr '\n' '|' | cut -c1-6000)
-          [ -n "$summary" ] && echo "::error::build failures: $summary"
+          total=$( { grep -cE "$diagnostics" "$log" || true; } | head -1)
+          echo "::notice::$total diagnostic(s) in the build log"
+
+          # the root cause is usually the FIRST diagnostic (a module that did not build), while the
+          # last ones are its consequences, so both ends are annotated
+          first=$(grep -nE "$diagnostics" "$log" | head -8 | cut -c1-260 | tr '\n' '|' | cut -c1-4000)
+          [ -n "$first" ] && echo "::error::first diagnostics: $first"
+
+          last=$(grep -nE "$diagnostics" "$log" | tail -12 | cut -c1-260 | tr '\n' '|' | cut -c1-4000)
+          [ -n "$last" ] && echo "::error::last diagnostics: $last"
 
           tail -6 "$log" | cut -c1-400 | while IFS= read -r row; do
             [ -n "$row" ] && echo "::error::last: $row"
