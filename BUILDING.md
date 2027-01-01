@@ -67,16 +67,35 @@ it after every `git submodule update`.
 
 ### Continuous integration
 
-This repository has no CI configuration. A build job would need, at minimum:
+`.github/workflows/build-ipa.yml` builds the IPA on a GitHub-hosted macOS runner. It is manual
+(*Actions → Build IPA → Run workflow*) because macOS minutes are expensive and the externals take a
+long time to build. Inputs: `mode` (`build` or `probe`), `runner` label, `submodules` (`all` to
+build, `none` to only probe), `netplay`, `export_method` and `team_id`.
 
-1. a `macos-15` runner with Xcode,
-2. `git submodule update --init --recursive`, plus the two sibling packages cloned next to the
-   workspace,
-3. the externals above generated, which is the slow and fragile part (five emulator cores, two of
-   them C++ projects that take a long time to compile),
-4. `Tools/build-ipa.sh` (unsigned), and signing secrets if a signed IPA is wanted.
+The job does, in order:
 
-Steps 1–2 and 4 are mechanical; step 3 is the reason this has not been wired up yet.
+1. check out the branch with submodules (skipped when `submodules: none`),
+2. clone `SharedDependencies` and `AntiqueKit` next to the workspace, so the `../` package references
+   resolve,
+3. run `Tools/probe-xcode.sh` and attach its report as the **xcode-package-probe** artifact and in
+   the job summary,
+4. attempt to generate the externals' build projects (best effort, see [The externals](#the-externals)),
+5. import a signing identity when `export_method` is not `unsigned`,
+6. run `Tools/build-ipa.sh --dry-run` as a preflight, then the real build,
+7. upload **folium-ipa-&lt;method&gt;** and **build-log** artifacts, then fail the job if the archive
+   did not build.
+
+Every artifact uploads with `if: always()`, so a red run still tells you why: the probe report shows
+which prerequisite is missing and the build log carries the compiler output.
+
+**Signed builds in CI** need three repository secrets: `BUILD_CERTIFICATE_BASE64` (a `.p12` in
+base64), `BUILD_CERTIFICATE_PASSWORD` and `BUILD_PROVISIONING_PROFILE_BASE64`. Without them, run with
+`export_method: unsigned` and sideload the artifact.
+
+The workflow has to exist on the default branch before GitHub lists it in the Actions tab, so it shows
+up once this branch is merged. Nothing has run yet: it was written in an environment without Actions
+permission, so the first run is also its first test.
+
 
 ## Building
 
@@ -93,6 +112,11 @@ Tools/build-ipa.sh --team ABCDE12345 --method development
 # App Store / TestFlight upload package
 Tools/build-ipa.sh --team ABCDE12345 --method app-store
 ```
+
+`Tools/probe-xcode.sh` is the same report the CI job attaches: environment, toolchain, SDKs, signing
+identities, submodules, the sibling packages, the xcframeworks' `ios-arm64` slices, the externals'
+projects and, through `xcodebuild -list`, the targets and schemes. Run it first when a build fails
+early, it names the missing piece instead of leaving you with one linker error.
 
 Output lands in `build/ipa/`:
 
