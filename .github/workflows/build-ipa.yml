@@ -268,8 +268,10 @@ jobs:
             exit 0
           fi
 
-          brew install vulkan-headers >"$RUNNER_TEMP/brew-vulkan.log" 2>&1 || \
-            echo "::warning::brew install vulkan-headers failed, see the step log"
+          # vulkan-headers: vulkan.hpp and vk_video; spirv-headers: spirv/unified1 (sirit) ;
+          # glslang: shader compiler headers. The rest of the LunarG SDK is fetched below.
+          brew install vulkan-headers spirv-headers glslang >"$RUNNER_TEMP/brew-vulkan.log" 2>&1 || \
+            echo "::warning::brew install of the Vulkan headers failed, see the step log"
 
           prefix=$(brew --prefix 2>/dev/null || echo /opt/homebrew)
           mkdir -p "$dest"
@@ -295,16 +297,14 @@ jobs:
             fi
           fi
 
-          # glslang ships headers in its own formula, the SD ever bundles them
-          if [ ! -d "$dest/glslang" ]; then
-            brew install glslang >"$RUNNER_TEMP/brew-glslang.log" 2>&1 || \
-              echo "::warning::brew install glslang failed"
-            glslang_prefix=$(brew --prefix glslang 2>/dev/null || true)
-            if [ -n "$glslang_prefix" ] && [ -d "$glslang_prefix/include/glslang" ]; then
-              ln -sfn "$glslang_prefix/include/glslang" "$dest/glslang"
-              echo "::notice::linked glslang headers"
-            fi
-          fi
+          # anything the formulas installed after the first link pass (glslang, spirv)
+          for directory in "$prefix"/include/*; do
+            [ -d "$directory" ] || continue
+            [ -e "$dest/$(basename "$directory")" ] && continue
+            ln -sfn "$directory" "$dest/$(basename "$directory")"
+            echo "::notice::linked $(basename "$directory")"
+          done
+          echo "::notice::Vulkan include directory now holds: $(ls -1 "$dest" 2>/dev/null | tr '\n' ' ')"
 
       - name: Generate external projects
         if: inputs.mode == 'build'
