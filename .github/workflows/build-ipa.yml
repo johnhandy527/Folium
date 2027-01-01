@@ -62,8 +62,37 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
-          submodules: ${{ inputs.submodules == 'all' && 'recursive' || 'false' }}
+          submodules: false
           persist-credentials: false
+
+      # One submodule has a repository that no longer exists upstream, so a single
+      # "submodules: recursive" checkout dies before anything else runs. Each submodule is
+      # therefore fetched on its own: the dead ones become annotations, the rest still build.
+      - name: Submodules
+        if: inputs.submodules == 'all'
+        timeout-minutes: 60
+        run: |
+          set -uo pipefail
+          ok=0
+          failed=0
+
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            if git submodule update --init --recursive --depth 1 "$path" 2>"$RUNNER_TEMP/submodule.err"; then
+              ok=$((ok + 1))
+              echo "::notice::submodule $path checked out"
+            elif git submodule update --init --recursive "$path" 2>>"$RUNNER_TEMP/submodule.err"; then
+              ok=$((ok + 1))
+              echo "::notice::submodule $path checked out (full history)"
+            else
+              failed=$((failed + 1))
+              reason=$(grep -Ev '^\s*$' "$RUNNER_TEMP/submodule.err" | head -2 | tr '\n' ' ')
+              echo "::error::submodule $path failed: $reason"
+            fi
+          done < <(git submodule status | awk '{print $2}')
+
+          echo "::notice::$ok submodule(s) checked out, $failed failed"
+          git submodule status | sed 's/^/  /' || true
 
       - name: Sibling Swift packages
         run: |
