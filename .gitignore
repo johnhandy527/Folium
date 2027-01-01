@@ -1,1 +1,4 @@
 .DS_Store
+
+# Pretendo Network redirect test binary
+Tools/cytrus-pretendo/self_test

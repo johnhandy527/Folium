@@ -5,7 +5,6 @@
 //  Created by Jarrod Norwell on 10/6/2026.
 //
 
-/*
 import Cytrus
 import Foundation
 import SettingsKit
@@ -67,6 +66,13 @@ enum CytrusSettingsItems : String, CaseIterable {
 
     // Web/API
     case webAPIURL = "cytrus.webAPIURL"
+
+    // Pretendo (Network)
+    // The raw values are the User Defaults keys used by `Pretendo.Key`, keep them in sync.
+    case pretendo = "cytrus.pretendo"
+    case pretendoAccountServerURL = "cytrus.pretendoAccountServerURL"
+    case pretendoNASCServerURL = "cytrus.pretendoNASCServerURL"
+    case pretendoRedirectSockets = "cytrus.pretendoRedirectSockets"
     
     var title: String {
         switch self {
@@ -161,6 +167,16 @@ enum CytrusSettingsItems : String, CaseIterable {
         // Web/API
         case .webAPIURL:
             "Web API URL"
+
+        // Pretendo (Network)
+        case .pretendo:
+            "Pretendo Network"
+        case .pretendoAccountServerURL:
+            "Account Server"
+        case .pretendoNASCServerURL:
+            "NASC Server"
+        case .pretendoRedirectSockets:
+            "Redirect Socket Hostnames"
         }
     }
     
@@ -257,6 +273,16 @@ enum CytrusSettingsItems : String, CaseIterable {
         // Web/API
         case .webAPIURL:
             "Configures the Web API endpoint for services"
+
+        // Pretendo (Network)
+        case .pretendo:
+            "Replaces Nintendo Network with Pretendo Network and enables the LLE modules needed for online play. Restart the emulated system to apply."
+        case .pretendoAccountServerURL:
+            "Pretendo's replacement for account.nintendo.net, change it to use a self-hosted deployment"
+        case .pretendoNASCServerURL:
+            "Pretendo's replacement for nasc.nintendowifi.net, change it to use a self-hosted deployment"
+        case .pretendoRedirectSockets:
+            "Also redirects hosts resolved by games directly, requires the Cytrus build from Tools/cytrus-pretendo"
         }
     }
     
@@ -416,6 +442,22 @@ enum CytrusSettingsItems : String, CaseIterable {
         case .webAPIURL:
             InputStringSetting(key: rawValue, title: title, details: details, placeholder: "http(s)://domain:port",
                                value: UserDefaults.standard.string(forKey: rawValue), action: {}, delegate: delegate)
+
+        // Pretendo (Network)
+        case .pretendo,
+                .pretendoRedirectSockets:
+            BoolSetting(key: rawValue, title: title, details: details, secondaryTitle: nil,
+                        isEnabled: true, value: UserDefaults.standard.bool(forKey: rawValue), delegate: delegate)
+        case .pretendoAccountServerURL:
+            InputStringSetting(key: rawValue, title: title, details: details,
+                               placeholder: Pretendo.defaultAccountServerURL,
+                               value: UserDefaults.standard.string(forKey: rawValue) ?? Pretendo.defaultAccountServerURL,
+                               action: {}, delegate: delegate)
+        case .pretendoNASCServerURL:
+            InputStringSetting(key: rawValue, title: title, details: details,
+                               placeholder: Pretendo.defaultNASCServerURL,
+                               value: UserDefaults.standard.string(forKey: rawValue) ?? Pretendo.defaultNASCServerURL,
+                               action: {}, delegate: delegate)
         }
     }
     
@@ -428,6 +470,7 @@ enum CytrusSettingsItems : String, CaseIterable {
                 .cpuClockPercent,
                 .new3DSMode,
                 .requiredOnlineLLEModules,
+                .pretendo,
                 .deterministicAsyncOperations,
                 .fastInterpreter,
                 .asyncFilesystemOperations
@@ -490,13 +533,56 @@ enum CytrusSettingsItems : String, CaseIterable {
             ]
         case .webAPI:
             [
-                .webAPIURL
+                .webAPIURL,
+                .pretendoAccountServerURL,
+                .pretendoNASCServerURL,
+                .pretendoRedirectSockets
             ]
         default:
             []
         }
     }
     
+    /// Pretendo items are applied by `Pretendo` (a group of files and settings) instead of a single
+    /// `cytrus.SETTING`, so they are deliberately absent from `settings` below.
+    var isPretendo: Bool {
+        switch self {
+        case .pretendo, .pretendoAccountServerURL, .pretendoNASCServerURL, .pretendoRedirectSockets:
+            true
+        default:
+            false
+        }
+    }
+
+    /// The Pretendo item a settings cell belongs to, if any.
+    static func pretendoItem(for key: String) -> CytrusSettingsItems? {
+        guard let item = CytrusSettingsItems(rawValue: key), item.isPretendo else {
+            return nil
+        }
+
+        return item
+    }
+
+    /// Stores the value of a Pretendo item before `Pretendo` writes it out for the core.
+    func persist(from setting: BaseSetting) {
+        switch self {
+        case .pretendo, .pretendoRedirectSockets:
+            guard let boolSetting = setting as? BoolSetting else {
+                return
+            }
+
+            UserDefaults.standard.set(boolSetting.value, forKey: rawValue)
+        case .pretendoAccountServerURL, .pretendoNASCServerURL:
+            guard let inputStringSetting = setting as? InputStringSetting else {
+                return
+            }
+
+            UserDefaults.standard.set(inputStringSetting.value, forKey: rawValue)
+        default:
+            break
+        }
+    }
+
     static var settings: [CytrusSettingsItems : (setting: cytrus.SETTING, type: Any.Type)] = [
         .asyncFilesystemOperations : (cytrus.SETTING.ASYNC_FILESYSTEM_OPERATIONS, Bool.self),
         .asyncPresentation : (cytrus.SETTING.ASYNC_PRESENTATION, Bool.self),
@@ -544,4 +630,3 @@ enum CytrusSettingsItems : String, CaseIterable {
         .webAPIURL : (cytrus.SETTING.WEB_API_URL, String.self)
     ]
 }
-*/
