@@ -10,3 +10,7 @@ Nintendo 3DS games have a second option: [Citra link play](CITRA_NETPLAY.md) for
 ## Pretendo Network
 
 The Nintendo 3DS core can point its account and authentication servers at [Pretendo Network](https://pretendo.network), the community replacement for Nintendo Network. See [PRETENDO.md](PRETENDO.md) for what is supported, what is not, and the optional [Tools/cytrus-pretendo](Tools/cytrus-pretendo) core patch.
+
+## Building
+
+Folium needs Xcode on macOS, the sibling `SharedDependencies` and `AntiqueKit` packages, all submodules and the externals' generated projects. See [BUILDING.md](BUILDING.md) for the full list and `Tools/build-ipa.sh` for the one command that does it.
