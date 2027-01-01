@@ -274,8 +274,12 @@ jobs:
           prefix=$(brew --prefix 2>/dev/null || echo /opt/homebrew)
           mkdir -p "$dest"
           if [ -d "$prefix/include/vulkan" ]; then
-            ln -sfn "$prefix/include/vulkan" "$dest/vulkan"
-            echo "::notice::linked $prefix/include/vulkan into $dest (vulkan.hpp: $( [ -f "$prefix/include/vulkan/vulkan.hpp" ] && echo yes || echo no ))"
+            # vulkan_core.h includes vk_video/… as well, so link every header directory
+            for directory in "$prefix"/include/*; do
+              [ -d "$directory" ] || continue
+              ln -sfn "$directory" "$dest/$(basename "$directory")"
+            done
+            echo "::notice::linked $(ls -1 "$prefix/include" | wc -l | tr -d ' ') include director(ies) into $dest (vulkan.hpp: $( [ -f "$prefix/include/vulkan/vulkan.hpp" ] && echo yes || echo no ), vk_video: $( [ -d "$prefix/include/vk_video" ] && echo yes || echo no ))"
           else
             echo "::error::no vulkan headers available, Cytrus cannot compile"
           fi
