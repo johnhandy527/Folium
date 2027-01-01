@@ -155,6 +155,19 @@ jobs:
             echo "$name: $(git -C "$parent/$name" rev-parse --short HEAD)"
           done
 
+          # AntiqueKit's SettingsKit declares "any SettingsDelegate?", which the toolchain on this
+          # runner rejects: optional 'any' type must be written '(any SettingsDelegate)?'.
+          if [ -d "$parent/AntiqueKit/Sources" ]; then
+            files=$(grep -rl 'any SettingsDelegate?' "$parent/AntiqueKit/Sources" || true)
+            if [ -n "$files" ]; then
+              printf '%s\n' "$files" | while IFS= read -r file; do
+                sed -i '' 's/any SettingsDelegate?/(any SettingsDelegate)?/g' "$file"
+              done
+              count=$(printf '%s\n' "$files" | wc -l | tr -d ' ')
+              echo "::warning::parenthesised 'any SettingsDelegate?' in $count AntiqueKit file(s), the package does not compile with this Swift otherwise"
+            fi
+          fi
+
       - name: Xcode packaging probe
         run: |
           set -uo pipefail
@@ -411,7 +424,13 @@ jobs:
             echo "| netplay | $NETPLAY |"
             echo "| build step | ${{ steps.build.outcome || 'not run' }} |"
             ipa=$(ls build/ipa/*.ipa 2>/dev/null | head -1 || true)
-            [ -n "$ipa" ] && echo "| ipa | \`$ipa\` ($(du -h "$ipa" | cut -f1)) |" || echo "| ipa | not produced |"
+            if [ -n "$ipa" ]; then
+              echo "| ipa | \`$ipa\` ($(du -h "$ipa" | cut -f1)) |"
+              echo "::notice::ipa produced: $ipa ($(du -h "$ipa" | cut -f1))"
+            else
+              echo "| ipa | not produced |"
+              echo "::error::no ipa was produced"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail if the build failed
