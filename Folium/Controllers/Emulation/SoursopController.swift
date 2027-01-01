@@ -11,7 +11,9 @@ import ExtensionsKit
 import MetalKit
 import UIKit
 
+#if canImport(RPCS3Kit)
 import RPCS3Kit
+#endif
 
 final class SoursopController : ControlsController {
     override func viewDidLoad() {

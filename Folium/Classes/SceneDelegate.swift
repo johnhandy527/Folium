@@ -26,11 +26,21 @@ import Mango
 import Plum
 import Tomato
 
+#if canImport(CemuCore)
 @preconcurrency import CemuCore
+#endif
+#if canImport(LudaraCore)
 @preconcurrency import LudaraCore
+#endif
+#if canImport(PPSSPPKit)
 @preconcurrency import PPSSPPKit
+#endif
+#if canImport(RPCS3Kit)
 @preconcurrency import RPCS3Kit
+#endif
+#if canImport(VionBridge)
 import VionBridge
+#endif
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private let userDefaults = UserDefaults.standard

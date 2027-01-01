@@ -11,7 +11,9 @@ import UniformTypeIdentifiers
 import UIKit
 
 import Mandarine
+#if canImport(VionBridge)
 import VionBridge
+#endif
 
 final class GenericGameCell : GameCell {
     override func configureCell(with item: LibraryItem, for controller: GamesController) {

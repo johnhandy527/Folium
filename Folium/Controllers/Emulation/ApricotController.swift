@@ -11,7 +11,9 @@ import ExtensionsKit
 import MetalKit
 import UIKit
 
+#if canImport(CemuCore)
 import CemuCore
+#endif
 
 final class ApricotController : ControlsController {
     override func viewDidLoad() {

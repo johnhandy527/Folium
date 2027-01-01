@@ -9,12 +9,18 @@ import Foundation
 import MetalKit
 import UIKit
 
+#if canImport(CemuCore)
 import CemuCore
+#endif
 import Cherry
 import Cytrus
+#if canImport(LudaraCore)
 import LudaraCore
+#endif
 import Mandarine
+#if canImport(PPSSPPKit)
 import PPSSPPKit
+#endif
 import Tomato
 
 final class GenericEmulationController : UIViewController {

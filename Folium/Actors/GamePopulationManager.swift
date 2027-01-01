@@ -20,11 +20,21 @@ import Mango
 import Plum
 import Tomato
 
+#if canImport(CemuCore)
 import CemuCore
+#endif
+#if canImport(LudaraCore)
 import LudaraCore
+#endif
+#if canImport(PPSSPPKit)
 import PPSSPPKit
+#endif
+#if canImport(RPCS3Kit)
 import RPCS3Kit
+#endif
+#if canImport(VionBridge)
 import VionBridge
+#endif
 
 // MARK: Finished (3/10/2026)
 

@@ -7,11 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		E60D403130DDC98900626F12 /* libVionBridge.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E6DCA18830DC7EBF00BA973C /* libVionBridge.a */; };
 		E61859FE2FE4B17100D44932 /* SharedDependencies in Frameworks */ = {isa = PBXBuildFile; productRef = E69CAA1D2FDC9FC200BCD2F9 /* SharedDependencies */; };
 		E61C017F3053FC5F00F3CE02 /* libMesenCE.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E69E5FD13050696400672845 /* libMesenCE.a */; };
-		E64887B430E1030B00798B85 /* PPSSPPKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E648879330E1015A00798B85 /* PPSSPPKit.framework */; };
-		E64887B530E1030C00798B85 /* PPSSPPKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E648879330E1015A00798B85 /* PPSSPPKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		E656E9A83006F6D60061EA22 /* libseekable_format in Frameworks */ = {isa = PBXBuildFile; productRef = E656E9A73006F6D60061EA22 /* libseekable_format */; };
 		E656E9AA3006F6D60061EA22 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = E656E9A93006F6D60061EA22 /* libzstd */; };
 		E656E9AC3006F6D60061EA22 /* libzstdwrapper in Frameworks */ = {isa = PBXBuildFile; productRef = E656E9AB3006F6D60061EA22 /* libzstdwrapper */; };
@@ -28,8 +25,6 @@
 		E67F6C4630D9677300E451A9 /* libPlum.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E6016A1D303FE0EA006F3A06 /* libPlum.a */; };
 		E67F6C4730D9677300E451A9 /* libTomato.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E655CB7A2FE73488003DCE2B /* libTomato.a */; };
 		E67F6C4930D9677A00E451A9 /* libresolv.9.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = E6F49CDE2FF6CB7D0085C59B /* libresolv.9.tbd */; };
-		E6898D9A30E59DE400A21263 /* CemuCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E6898D6B30E59DD500A21263 /* CemuCore.framework */; };
-		E6898D9B30E59DE400A21263 /* CemuCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E6898D6B30E59DD500A21263 /* CemuCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		E69B4B5930D96BBA0086F367 /* AntiqueKit in Frameworks */ = {isa = PBXBuildFile; productRef = E6979A482FE6ACA10055FA9D /* AntiqueKit */; };
 		E69B4B5A30D96BBA0086F367 /* ColourKit in Frameworks */ = {isa = PBXBuildFile; productRef = E6979A4A2FE6ACA10055FA9D /* ColourKit */; };
 		E69B4B5B30D96BBA0086F367 /* ConstraintKit in Frameworks */ = {isa = PBXBuildFile; productRef = E6979A4C2FE6ACA10055FA9D /* ConstraintKit */; };
@@ -74,9 +69,6 @@
 		E69E5FDD30506AAA00672845 /* libMesenCE.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E69E5FD13050696400672845 /* libMesenCE.a */; };
 		E69E5FFA30508B9100672845 /* libMesenCE.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E69E5FD13050696400672845 /* libMesenCE.a */; };
 		E69E601D3050A8EA00672845 /* libMesenCE.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E69E5FD13050696400672845 /* libMesenCE.a */; };
-		E6AD13F830E6F119007B232F /* RPCS3Core.framework/RPCS3Core in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E654099930E4401A00779752 /* RPCS3Core.framework/RPCS3Core */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		E6AD13F930E6F119007B232F /* RPCS3Kit.framework/RPCS3Kit in Frameworks */ = {isa = PBXBuildFile; fileRef = E654099B30E4401A00779752 /* RPCS3Kit.framework/RPCS3Kit */; };
-		E6AD13FA30E6F119007B232F /* RPCS3Kit.framework/RPCS3Kit in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E654099B30E4401A00779752 /* RPCS3Kit.framework/RPCS3Kit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		E6AD13FD30E707A6007B232F /* AntiqueKit in Frameworks */ = {isa = PBXBuildFile; productRef = E6AD13FC30E707A6007B232F /* AntiqueKit */; };
 		E6AD13FF30E707A6007B232F /* ColourKit in Frameworks */ = {isa = PBXBuildFile; productRef = E6AD13FE30E707A6007B232F /* ColourKit */; };
 		E6AD140130E707A6007B232F /* ConstraintKit in Frameworks */ = {isa = PBXBuildFile; productRef = E6AD140030E707A6007B232F /* ConstraintKit */; };
@@ -95,18 +87,9 @@
 		E6DCA1B930DD2A0E00BA973C /* SharedDependencies in Frameworks */ = {isa = PBXBuildFile; productRef = E6DCA1B830DD2A0E00BA973C /* SharedDependencies */; };
 		E6DCA1BB30DD2A1400BA973C /* SharedDependencies in Frameworks */ = {isa = PBXBuildFile; productRef = E6DCA1BA30DD2A1400BA973C /* SharedDependencies */; };
 		E6DCA1BD30DD2A1C00BA973C /* SharedDependencies in Frameworks */ = {isa = PBXBuildFile; productRef = E6DCA1BC30DD2A1C00BA973C /* SharedDependencies */; };
-		E6E4B7A030E173EF0033744D /* LudaraCore.framework/LudaraCore in Frameworks */ = {isa = PBXBuildFile; fileRef = E6E4B78130E173960033744D /* LudaraCore.framework/LudaraCore */; };
-		E6E4B7A130E173EF0033744D /* LudaraCore.framework/LudaraCore in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E6E4B78130E173960033744D /* LudaraCore.framework/LudaraCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		E60D402F30DDC97D00626F12 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E60D3F3A30DDC97300626F12 /* Vita3K.xcodeproj */;
-			proxyType = 1;
-			remoteGlobalIDString = 5E4082F8BFCE0647753AEA02;
-			remoteInfo = VionBridge;
-		};
 		E618159430C92A14003E8A29 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E65A97992FD0597F001DDEEE /* Project object */;
@@ -120,27 +103,6 @@
 			proxyType = 1;
 			remoteGlobalIDString = E69E5FD03050696400672845;
 			remoteInfo = MesenCE;
-		};
-		E648879230E1015A00798B85 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E648872330E1015800798B85 /* PPSSPPKit.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 58A4835017CB43DBA5D91E04;
-			remoteInfo = PPSSPPKit;
-		};
-		E654099830E4401A00779752 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E65407AB30E4401900779752 /* RPCS3-iOS.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = CE2D26592566404592312088;
-			remoteInfo = RPCS3Core;
-		};
-		E654099A30E4401A00779752 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E65407AB30E4401900779752 /* RPCS3-iOS.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 7AA508201BBB49868F6DCAAA;
-			remoteInfo = RPCS3Kit;
 		};
 		E66E89BD3082A6D800B75BDB /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -219,13 +181,6 @@
 			remoteGlobalIDString = E655CB792FE73488003DCE2B;
 			remoteInfo = Tomato;
 		};
-		E6898D6A30E59DD500A21263 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E6898D2830E59DD400A21263 /* CemuCore.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = CE3000000000000000000001;
-			remoteInfo = CemuCore;
-		};
 		E69E5FDE30506AAA00672845 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E65A97992FD0597F001DDEEE /* Project object */;
@@ -246,13 +201,6 @@
 			proxyType = 1;
 			remoteGlobalIDString = E69E5FD03050696400672845;
 			remoteInfo = MesenCE;
-		};
-		E6E4B78030E173960033744D /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E6E4B5C430E173950033744D /* yuzu.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 30BBC94185A6495EB5B49D89;
-			remoteInfo = LudaraCore;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -333,11 +281,6 @@
 			dstPath = "";
 			dstSubfolder = Frameworks;
 			files = (
-				E6E4B7A130E173EF0033744D /* LudaraCore.framework/LudaraCore in Embed Frameworks */,
-				E6AD13FA30E6F119007B232F /* RPCS3Kit.framework/RPCS3Kit in Embed Frameworks */,
-				E6AD13F830E6F119007B232F /* RPCS3Core.framework/RPCS3Core in Embed Frameworks */,
-				E6898D9B30E59DE400A21263 /* CemuCore.framework in Embed Frameworks */,
-				E64887B530E1030C00798B85 /* PPSSPPKit.framework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 		};
@@ -377,24 +320,18 @@
 
 /* Begin PBXFileReference section */
 		E6016A1D303FE0EA006F3A06 /* libPlum.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libPlum.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		E60D3F3A30DDC97300626F12 /* Vita3K.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = Vita3K.xcodeproj; path = externals/Vion/build/Vita3K.xcodeproj; sourceTree = "<group>"; };
 		E618158230C91EBB003E8A29 /* libGuava.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libGuava.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E62C749B2FFCE20100D6760E /* libCytrus.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libCytrus.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E63619793048010100C93070 /* libMango.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libMango.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		E648872330E1015800798B85 /* PPSSPPKit.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = PPSSPPKit.xcodeproj; path = externals/PPSSPP/PPSSPPKit/build/PPSSPPKit.xcodeproj; sourceTree = "<group>"; };
-		E65407AB30E4401900779752 /* RPCS3-iOS.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = "RPCS3-iOS.xcodeproj"; path = "externals/RPCS3/build/RPCS3-iOS.xcodeproj"; sourceTree = "<group>"; };
 		E655CB7A2FE73488003DCE2B /* libTomato.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libTomato.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E65A97A12FD0597F001DDEEE /* Folium.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Folium.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E67922CC30286E7700B556A8 /* libCherry.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libCherry.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		E6898D2830E59DD400A21263 /* CemuCore.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = CemuCore.xcodeproj; path = externals/Cemu/build/CemuCore.xcodeproj; sourceTree = "<group>"; };
 		E69CA8F52FDC9EAF00BCD2F9 /* libMandarine.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libMandarine.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E69E5FD13050696400672845 /* libMesenCE.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libMesenCE.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E69E5FF330508B7B00672845 /* libLychee.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libLychee.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E69E60113050A87D00672845 /* libDurian.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libDurian.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		E6DCA18830DC7EBF00BA973C /* libVionBridge.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libVionBridge.a; path = externals/Vion/build/VionBridge/iphoneos/lib/libVionBridge.a; sourceTree = "<group>"; };
 		E6DCA18A30DC80FB00BA973C /* CoreHaptics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreHaptics.framework; path = System/Library/Frameworks/CoreHaptics.framework; sourceTree = SDKROOT; };
 		E6DCA18C30DC810100BA973C /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
-		E6E4B5C430E173950033744D /* yuzu.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = yuzu.xcodeproj; path = externals/Ludara/build/yuzu.xcodeproj; sourceTree = "<group>"; };
 		E6F139CA2FF04DB700F30081 /* libGrape.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libGrape.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E6F48FA82FF6C0700085C59B /* libKiwi.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libKiwi.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E6F49CDE2FF6CB7D0085C59B /* libresolv.9.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libresolv.9.tbd; path = usr/lib/libresolv.9.tbd; sourceTree = SDKROOT; };
@@ -926,13 +863,10 @@
 				E69B4B8030D96BBA0086F367 /* OnboardingKit in Frameworks */,
 				E69B4B7F30D96BBA0086F367 /* FontKit in Frameworks */,
 				E69B4B7E30D96BBA0086F367 /* ExtensionsKit in Frameworks */,
-				E6AD13F930E6F119007B232F /* RPCS3Kit.framework/RPCS3Kit in Frameworks */,
 				E69B4B7D30D96BBA0086F367 /* ConstraintKit in Frameworks */,
-				E64887B430E1030B00798B85 /* PPSSPPKit.framework in Frameworks */,
 				E69B4B7C30D96BBA0086F367 /* ColourKit in Frameworks */,
 				E69B4B7B30D96BBA0086F367 /* AntiqueKit in Frameworks */,
 				E69B4B7A30D96BBA0086F367 /* SettingsKit in Frameworks */,
-				E6898D9A30E59DE400A21263 /* CemuCore.framework in Frameworks */,
 				E69B4B7930D96BBA0086F367 /* OnboardingKit in Frameworks */,
 				E69B4B7830D96BBA0086F367 /* FontKit in Frameworks */,
 				E69B4B7730D96BBA0086F367 /* ExtensionsKit in Frameworks */,
@@ -971,7 +905,6 @@
 				E6DCA1A930DD29C800BA973C /* SharedDependencies in Frameworks */,
 				E67F6C4930D9677A00E451A9 /* libresolv.9.tbd in Frameworks */,
 				E67F6C3C30D9677300E451A9 /* libCherry.a in Frameworks */,
-				E6E4B7A030E173EF0033744D /* LudaraCore.framework/LudaraCore in Frameworks */,
 				E67F6C3D30D9677300E451A9 /* libCytrus.a in Frameworks */,
 				E67F6C3E30D9677300E451A9 /* libDurian.a in Frameworks */,
 				E67F6C3F30D9677300E451A9 /* libGrape.a in Frameworks */,
@@ -988,7 +921,6 @@
 				E67F6C4630D9677300E451A9 /* libPlum.a in Frameworks */,
 				E6AD140130E707A6007B232F /* ConstraintKit in Frameworks */,
 				E67F6C4730D9677300E451A9 /* libTomato.a in Frameworks */,
-				E60D403130DDC98900626F12 /* libVionBridge.a in Frameworks */,
 			);
 		};
 		E67922C930286E7700B556A8 /* Frameworks */ = {
@@ -1047,30 +979,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		E60D3F3B30DDC97300626F12 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		E648872430E1015800798B85 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				E648879330E1015A00798B85 /* PPSSPPKit.framework */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		E65407AC30E4401900779752 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				E654099930E4401A00779752 /* RPCS3Core.framework/RPCS3Core */,
-				E654099B30E4401A00779752 /* RPCS3Kit.framework/RPCS3Kit */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
 		E65A97982FD0597F001DDEEE = {
 			isa = PBXGroup;
 			children = (
@@ -1089,11 +997,6 @@
 				E6016A1E303FE0EA006F3A06 /* Plum */,
 				E655CB7B2FE73488003DCE2B /* Tomato */,
 				E6F48FAF2FF6C0860085C59B /* Frameworks */,
-				E60D3F3A30DDC97300626F12 /* Vita3K.xcodeproj */,
-				E648872330E1015800798B85 /* PPSSPPKit.xcodeproj */,
-				E6E4B5C430E173950033744D /* yuzu.xcodeproj */,
-				E65407AB30E4401900779752 /* RPCS3-iOS.xcodeproj */,
-				E6898D2830E59DD400A21263 /* CemuCore.xcodeproj */,
 				E65A97A22FD0597F001DDEEE /* Products */,
 			);
 			sourceTree = "<group>";
@@ -1118,28 +1021,11 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		E6898D2930E59DD400A21263 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				E6898D6B30E59DD500A21263 /* CemuCore.framework */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		E6E4B5C530E173950033744D /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				E6E4B78130E173960033744D /* LudaraCore.framework/LudaraCore */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
 		E6F48FAF2FF6C0860085C59B /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
 				E6DCA18C30DC810100BA973C /* CoreBluetooth.framework */,
 				E6DCA18A30DC80FB00BA973C /* CoreHaptics.framework */,
-				E6DCA18830DC7EBF00BA973C /* libVionBridge.a */,
 				E6F49CDE2FF6CB7D0085C59B /* libresolv.9.tbd */,
 			);
 			name = Frameworks;
@@ -1256,7 +1142,6 @@
 			buildRules = (
 			);
 			dependencies = (
-				E60D403030DDC97D00626F12 /* PBXTargetDependency */,
 				E66E89BE3082A6D800B75BDB /* PBXTargetDependency */,
 				E66E89C13082A6D800B75BDB /* PBXTargetDependency */,
 				E66E89C43082A6D800B75BDB /* PBXTargetDependency */,
@@ -1569,26 +1454,6 @@
 			productRefGroup = E65A97A22FD0597F001DDEEE /* Products */;
 			projectDirPath = "";
 			projectReferences = (
-				{
-					ProductGroup = E6898D2930E59DD400A21263 /* Products */;
-					ProjectRef = E6898D2830E59DD400A21263 /* CemuCore.xcodeproj */;
-				},
-				{
-					ProductGroup = E648872430E1015800798B85 /* Products */;
-					ProjectRef = E648872330E1015800798B85 /* PPSSPPKit.xcodeproj */;
-				},
-				{
-					ProductGroup = E65407AC30E4401900779752 /* Products */;
-					ProjectRef = E65407AB30E4401900779752 /* RPCS3-iOS.xcodeproj */;
-				},
-				{
-					ProductGroup = E60D3F3B30DDC97300626F12 /* Products */;
-					ProjectRef = E60D3F3A30DDC97300626F12 /* Vita3K.xcodeproj */;
-				},
-				{
-					ProductGroup = E6E4B5C530E173950033744D /* Products */;
-					ProjectRef = E6E4B5C430E173950033744D /* yuzu.xcodeproj */;
-				},
 			);
 			projectRoot = "";
 			targets = (
@@ -1610,44 +1475,6 @@
 /* End PBXProject section */
 
 /* Begin PBXReferenceProxy section */
-		E648879330E1015A00798B85 /* PPSSPPKit.framework */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			path = PPSSPPKit.framework;
-			remoteRef = E648879230E1015A00798B85 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		E654099930E4401A00779752 /* RPCS3Core.framework/RPCS3Core */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			name = RPCS3Core.framework/RPCS3Core;
-			path = RPCS3Core.framework;
-			remoteRef = E654099830E4401A00779752 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		E654099B30E4401A00779752 /* RPCS3Kit.framework/RPCS3Kit */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			name = RPCS3Kit.framework/RPCS3Kit;
-			path = RPCS3Kit.framework;
-			remoteRef = E654099A30E4401A00779752 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		E6898D6B30E59DD500A21263 /* CemuCore.framework */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			path = CemuCore.framework;
-			remoteRef = E6898D6A30E59DD500A21263 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		E6E4B78130E173960033744D /* LudaraCore.framework/LudaraCore */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			name = LudaraCore.framework/LudaraCore;
-			path = LudaraCore.framework;
-			remoteRef = E6E4B78030E173960033744D /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 /* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
@@ -1727,11 +1554,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		E60D403030DDC97D00626F12 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = VionBridge;
-			targetProxy = E60D402F30DDC97D00626F12 /* PBXContainerItemProxy */;
-		};
 		E618159530C92A14003E8A29 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = E618158130C91EBB003E8A29 /* Guava */;

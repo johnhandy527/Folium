@@ -335,7 +335,9 @@ jobs:
           status=${PIPESTATUS[0]:-$?}
           echo "build exit status: $status"
           if [ "$status" -ne 0 ]; then
-            grep -E "(error|fatal error|Error):" "$RUNNER_TEMP/build.log" | head -6 \
+            count=$(grep -cE "error:" "$RUNNER_TEMP/build.log" || true)
+            echo "::notice::$count compiler error line(s) in the log"
+            grep -E "error:" "$RUNNER_TEMP/build.log" | head -10 \
               | cut -c1-900 | while IFS= read -r row; do echo "::error::$row"; done || true
           fi
           exit "$status"

@@ -8,7 +8,9 @@
 import Foundation
 import UIKit
 
+#if canImport(CemuCore)
 import CemuCore
+#endif
 
 extension GamepadButton {
     

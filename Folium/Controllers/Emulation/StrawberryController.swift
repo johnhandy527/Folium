@@ -11,7 +11,9 @@ import ExtensionsKit
 import MetalKit
 import UIKit
 
+#if canImport(LudaraCore)
 import LudaraCore
+#endif
 
 final class StrawberryController : ControlsController {
     override func viewDidLoad() {
