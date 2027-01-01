@@ -450,11 +450,13 @@ jobs:
           echo "--- last 40 lines of the build log ---"
           tail -40 "$log" || true
 
-          echo "--- every error/failure line ---"
-          grep -nE "error:|fatal error|failed|FAILED|Cannot|undefined" "$log" | tail -80 || true
+          # clang diagnostics start at column 0 with an absolute path, which excludes the many
+          # source lines that merely contain the word "failed" in a log string
+          diagnostics="^/[^:]+:[0-9]+:[0-9]+: (fatal )?error:"
+          echo "--- diagnostics ---"
+          grep -nE "$diagnostics" "$log" | tail -40 || true
 
-          # one annotation carries a lot more than ten; the message is flattened to one line
-          summary=$(grep -nE "error:|fatal error|failed|FAILED" "$log" | tail -60 | cut -c1-220 \
+          summary=$(grep -nE "$diagnostics" "$log" | tail -25 | cut -c1-260 \
             | tr '\n' '|' | cut -c1-6000)
           [ -n "$summary" ] && echo "::error::build failures: $summary"
 
