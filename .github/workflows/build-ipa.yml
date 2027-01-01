@@ -284,6 +284,28 @@ jobs:
             echo "::error::no vulkan headers available, Cytrus cannot compile"
           fi
 
+          # Vulkan Memory Allocator: a single header the SDK ships, packaged nowhere
+          if [ ! -f "$dest/vma/vk_mem_alloc.h" ]; then
+            mkdir -p "$dest/vma"
+            if curl -fsSL "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/master/include/vk_mem_alloc.h" \
+                 -o "$dest/vma/vk_mem_alloc.h"; then
+              echo "::notice::fetched vk_mem_alloc.h ($(wc -l < "$dest/vma/vk_mem_alloc.h" | tr -d ' ') lines)"
+            else
+              echo "::warning::could not fetch vk_mem_alloc.h"
+            fi
+          fi
+
+          # glslang ships headers in its own formula, the SD ever bundles them
+          if [ ! -d "$dest/glslang" ]; then
+            brew install glslang >"$RUNNER_TEMP/brew-glslang.log" 2>&1 || \
+              echo "::warning::brew install glslang failed"
+            glslang_prefix=$(brew --prefix glslang 2>/dev/null || true)
+            if [ -n "$glslang_prefix" ] && [ -d "$glslang_prefix/include/glslang" ]; then
+              ln -sfn "$glslang_prefix/include/glslang" "$dest/glslang"
+              echo "::notice::linked glslang headers"
+            fi
+          fi
+
       - name: Generate external projects
         if: inputs.mode == 'build'
         continue-on-error: true
