@@ -65,6 +65,21 @@ There is no single command that produces all of them: each fork has its own CMak
 scripts. `Tools/build-ipa.sh --dry-run` reports which ones are still missing, so it is worth running
 it after every `git submodule update`.
 
+## Breakages found with Xcode 26.6
+
+Building this tree with the current toolchain turns up four incompatibilities that have nothing to do
+with any feature work. CI works around all of them; a local build needs the same four.
+
+| Where | Symptom | Workaround |
+| --- | --- | --- |
+| `Folium.xcodeproj` | `The project 'Folium' cannot be opened because it is in a future Xcode project file format (110)` | lower `objectVersion` and drop `preferredProjectObjectVersion` (CI does this in place, `193b84b`) |
+| `AntiqueKit` (`SettingsKit`) | `optional 'any' type must be written '(any SettingsDelegate)?'` in 9 files | parenthesise `any SettingsDelegate?` |
+| the whole app | `'appending(component:directoryHint:)' is only available in iOS 16.0 or newer` (Tomato) | build with `--deployment-target 16.0`; the project leaves the target to `$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)`, which is lower |
+| `Mandarine` (`bridge.h`) | `import of C++ module 'libchdr' appears within extern "C" language linkage specification` | move `#include <chd.h>` out of the `extern "C"` block (`Tools/patch-core-headers.py`) |
+
+With those applied, the archive compiles the twelve in-repo cores and the app's own sources; the
+remaining failures are the ones listed above as they are discovered.
+
 ## What CI has established
 
 The workflow has been run against this tree, which turned assumptions into measured facts:

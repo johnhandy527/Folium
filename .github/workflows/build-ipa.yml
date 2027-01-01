@@ -99,6 +99,17 @@ jobs:
           echo "::notice::$ok submodule(s) checked out, $failed failed"
           git submodule status | sed 's/^/  /' || true
 
+      - name: Patch core headers
+        if: inputs.submodules == 'all'
+        run: |
+          set -uo pipefail
+          output=$(python3 Tools/patch-core-headers.py 2>&1) || true
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -v 'already' | grep -v 'skipped' \
+            | sed 's/^ *//' | while IFS= read -r row; do
+                [ -n "$row" ] && echo "::warning::core header: $row"
+              done
+
       # The project is written by a recent Xcode (objectVersion 110), so an older xcode-select
       # cannot read it at all: "Unable to read project 'Folium.xcodeproj'". Pick the newest one.
       - name: Select Xcode
