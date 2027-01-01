@@ -341,12 +341,30 @@ jobs:
           status=${PIPESTATUS[0]:-$?}
           echo "build exit status: $status"
           if [ "$status" -ne 0 ]; then
-            count=$(grep -cE "error:" "$RUNNER_TEMP/build.log" || true)
-            echo "::notice::$count compiler error line(s) in the log"
+            count=$( { grep -cE "error:" "$RUNNER_TEMP/build.log" || true; } | head -1)
+            echo "::notice::build failed with status $status, ${count:-0} line(s) containing error:"
             grep -E "error:" "$RUNNER_TEMP/build.log" | head -10 \
               | cut -c1-900 | while IFS= read -r row; do echo "::error::$row"; done || true
           fi
           exit "$status"
+
+      # Annotations are the only channel that survives a restricted network, so the tail of the
+      # log goes through them too: exit code 65 with no "error:" line means the failure happened
+      # before compilation (package resolution, destination, a phase script).
+      - name: Build log tail
+        if: always() && inputs.mode == 'build'
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          if [ ! -f "$log" ]; then
+            echo "::warning::no build log was written"
+            exit 0
+          fi
+          echo "--- last 40 lines of the build log ---"
+          tail -40 "$log" || true
+          echo "--- annotated ---"
+          tail -8 "$log" | cut -c1-600 | while IFS= read -r row; do
+            [ -n "$row" ] && echo "::error::last: $row"
+          done
 
       - name: IPA artifact
         if: always()
