@@ -65,6 +65,14 @@ jobs:
           submodules: ${{ inputs.submodules == 'all' && 'recursive' || 'false' }}
           persist-credentials: false
 
+      # Folium.xcodeproj is saved with objectVersion 110, which the runner's default Xcode 16.4
+      # cannot open. Pin the newest installed toolchain instead of relying on the image default.
+      - name: Select Xcode 26.3
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+
       - name: Sibling Swift packages
         run: |
           set -euo pipefail
