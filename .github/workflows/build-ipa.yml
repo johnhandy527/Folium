@@ -74,46 +74,49 @@ jobs:
       # "submodules: recursive" checkout dies before anything else runs. Each submodule is
       # therefore fetched on its own: the dead ones become annotations, the rest still build.
       - name: Submodules
+        id: submodules
         if: inputs.submodules == 'all'
         timeout-minutes: 60
         run: |
           set -uo pipefail
           ok=0
-          failed=0
+          failed=""
 
           while IFS= read -r path; do
             [ -n "$path" ] || continue
-            if git submodule update --init --recursive --depth 1 "$path" 2>"$RUNNER_TEMP/submodule.err"; then
+            cloned=0
+            for attempt in 1 2 3; do
+              if [ "$attempt" -eq 3 ]; then
+                git submodule update --init --recursive "$path" >"$RUNNER_TEMP/submodule.err" 2>&1 && cloned=1 && break
+              else
+                git submodule update --init --recursive --depth 1 "$path" >"$RUNNER_TEMP/submodule.err" 2>&1 && cloned=1 && break
+              fi
+              sleep 10
+            done
+
+            if [ "$cloned" -eq 1 ]; then
               ok=$((ok + 1))
-              echo "::notice::submodule $path checked out"
-            elif git submodule update --init --recursive "$path" 2>>"$RUNNER_TEMP/submodule.err"; then
-              ok=$((ok + 1))
-              echo "::notice::submodule $path checked out (full history)"
             else
-              failed=$((failed + 1))
-              reason=$(grep -Ev '^\s*$' "$RUNNER_TEMP/submodule.err" | head -2 | tr '\n' ' ')
-              echo "::error::submodule $path failed: $reason"
+              failed="$failed $path"
+              echo "::error::submodule $path failed after three attempts: $(grep -Ev '^\s*$' "$RUNNER_TEMP/submodule.err" | head -2 | tr '\n' ' ' | cut -c1-300)"
             fi
           done < <(git submodule status | awk '{print $2}')
 
-          echo "::notice::$ok submodule(s) checked out, $failed failed"
-          git submodule status | sed 's/^/  /' || true
+          echo "$ok checked out,${failed:- none} failed" | tee "$RUNNER_TEMP/submodules.txt"
+          echo "::notice::$ok submodule(s) checked out,${failed:- none} failed"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
 
-      - name: Patch core headers
-        if: inputs.submodules == 'all'
+      # A core submodule that did not arrive produces "no such module 'Lychee'" twenty minutes later;
+      # stop here instead, naming what is missing.
+      - name: Check submodules
+        if: inputs.mode == 'build' && inputs.submodules == 'all'
         run: |
-          set -uo pipefail
-          output=$(python3 Tools/patch-core-headers.py 2>&1) || true
-          printf '%s\n' "$output"
-          {
-            printf '%s\n' "$output" | grep -v 'already' | grep -v 'skipped' \
-              | sed 's/^ *//' | while IFS= read -r row; do
-                  [ -n "$row" ] && echo "::warning::core header: $row"
-                done
-          } || true
+          failed="${{ steps.submodules.outputs.failed }}"
+          if [ -n "${failed// /}" ]; then
+            echo "::error::refusing to build, these submodules are missing:$failed"
+            exit 1
+          fi
 
-      # The project is written by a recent Xcode (objectVersion 110), so an older xcode-select
-      # cannot read it at all: "Unable to read project 'Folium.xcodeproj'". Pick the newest one.
       - name: Select Xcode
         run: |
           set -uo pipefail
