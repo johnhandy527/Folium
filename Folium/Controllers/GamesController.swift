@@ -1159,6 +1159,65 @@ extension GamesController {
                 self.handle(linkEvent: event)
             }
         }
+        
+    }
+    
+    // MARK: Link Play (3DS)
+    
+    /// Citra style link play: every player runs the game, only the emulated local wireless traffic is
+    /// forwarded through a room. This is what 3DS games actually use for local multiplayer, so it
+    /// needs the matching game on both sides instead of the streaming mode above.
+    func linkPlayMenu() -> UIMenu {
+        #if CYTRUS_NETPLAY
+        let netplay: CitraNetplay = CitraNetplay.shared
+        
+        if netplay.isActive {
+            return UIMenu(title: "Link Play (3DS)", image: UIImage(systemName: "person.2.wave.2"), children: [
+                UIAction(title: netplay.statusDescription,
+                         subtitle: netplay.isHosting ? "Room is listed in the lobby" : nil,
+                         attributes: .disabled) { action in },
+                UIAction(title: netplay.isHosting ? "Close Room" : "Leave Room",
+                         image: UIImage(systemName: "wifi.slash"),
+                         attributes: .destructive) { action in
+                    Task { @MainActor in
+                        await netplay.leave()
+                    }
+                }
+            ])
+        }
+        
+        return UIMenu(title: "Link Play (3DS)", image: UIImage(systemName: "person.2.wave.2"), children: [
+            UIAction(title: "Open Rooms…", image: UIImage(systemName: "list.bullet.rectangle")) { action in
+                self.presentLinkPlay()
+            },
+            UIAction(title: "Host a Room…", image: UIImage(systemName: "wave.3.up")) { action in
+                self.presentLinkPlay()
+            }
+        ])
+        #else
+        return UIMenu(title: "Link Play (3DS)", image: UIImage(systemName: "person.2.slash"), children: [
+            UIAction(title: "Not available in this build",
+                     subtitle: "Requires the Cytrus netplay patch",
+                     attributes: .disabled) { action in },
+            UIAction(title: "How to Enable…", image: UIImage(systemName: "questionmark.circle")) { action in
+                self.presentError("Link play uses Citra's network rooms, which need the Cytrus patch in Tools/cytrus-netplay and the CYTRUS_NETPLAY compilation condition. See CITRA_NETPLAY.md.")
+            }
+        ])
+        #endif
+    }
+    
+    func presentLinkPlay() {
+        #if CYTRUS_NETPLAY
+        // Rooms live in the core, which only exists for the 3DS, so the manager is wired up on demand
+        if let tabController: TabController = tabBarController as? TabController {
+            CitraNetplay.shared.attach(system: tabController.gamePopulationManager.cytrusSystem)
+            CitraNetplay.shared.refresh()
+        }
+        
+        let navigationController: UINavigationController = .init(rootViewController: CytrusNetplayController())
+        navigationController.modalPresentationStyle = .formSheet
+        present(navigationController, animated: true)
+        #endif
     }
     
     func handle(linkEvent: LinkManager.Event) {
@@ -1219,6 +1278,16 @@ extension GamesController {
                                         image: UIImage(systemName: isConnected ? "network" : "network.slash"),
                                         attributes: .disabled) { action in }
         
+        let linkPlay: UIMenu = linkPlayMenu()
+        
+        // Streaming a game and forwarding its local wireless traffic at the same time would fight
+        // over the same input and screens, so only one of them is offered
+        #if CYTRUS_NETPLAY
+        let linkPlayIsActive: Bool = CitraNetplay.shared.isActive
+        #else
+        let linkPlayIsActive: Bool = false
+        #endif
+        
         guard isConnected else {
             let nearby: UIMenu = UIMenu(title: "Nearby", image: UIImage(systemName: "wifi"), children: [
                 UIAction(title: "Host", image: UIImage(systemName: "wave.3.up")) { action in
@@ -1238,7 +1307,7 @@ extension GamesController {
                 }
             ])
             
-            var elements: [UIMenuElement] = [status, nearby, internet]
+            var elements: [UIMenuElement] = linkPlayIsActive ? [status, linkPlay] : [status, nearby, internet, linkPlay]
             if RelayAddress.stored != nil {
                 elements.append(UIAction(title: "Change Relay…", image: UIImage(systemName: "server.rack")) { action in
                     self.promptForRelayAddress { address in }
@@ -1247,7 +1316,7 @@ extension GamesController {
             return elements
         }
         
-        var elements: [UIMenuElement] = [status]
+        var elements: [UIMenuElement] = [status, linkPlay]
         if let room: String = manager.room {
             elements.append(UIAction(title: "Room Code", subtitle: room, image: UIImage(systemName: "number.square")) { action in
                 self.presentRoomCode(room)

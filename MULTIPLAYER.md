@@ -70,10 +70,13 @@ Join**.
 
 ## 3DS specifics
 
-* 3DS local wireless itself is not emulated between two Folium instances. Cytrus
-  (like the Citra core it is based on) emulates the NWM/UDS services in HLE, so
-  there is no socket of wireless traffic to forward; wiring that up needs to
-  happen inside the core, not in the app.
+* 3DS local wireless has a **second mode**: Citra link play. Cytrus contains
+  Citra's network rooms and its `nwm::UDS` implementation already exchanges the
+  emulated wireless packets through them, so both devices can run the game and
+  the game itself sees another console. That needs the core patch in
+  [Tools/cytrus-netplay](Tools/cytrus-netplay); see [CITRA_NETPLAY.md](CITRA_NETPLAY.md).
+  The streaming mode below stays available for everything that link play cannot
+  do (different games, no reachable port, games without local play).
 * What Folium does instead is the same thing it does for the other systems: the
   host runs the 3DS game and streams both screens, the guest plays with on-screen
   controls. That means it works for games that support more than one player on a

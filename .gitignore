@@ -2,3 +2,7 @@
 
 # Pretendo Network redirect test binary
 Tools/cytrus-pretendo/self_test
+
+# Citra netplay syntax check artifacts
+Tools/cytrus-netplay/syntax_check/netplay_syntax
+Tools/cytrus-netplay/syntax_check/netplay_body.inc

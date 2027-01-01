@@ -272,7 +272,7 @@ enum CytrusSettingsItems : String, CaseIterable {
 
         // Web/API
         case .webAPIURL:
-            "Configures the Web API endpoint for services"
+            "Configures the Web API endpoint for services, it is also the lobby link play rooms are listed from"
 
         // Pretendo (Network)
         case .pretendo:

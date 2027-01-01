@@ -81,6 +81,11 @@ class CytrusController : ControlsController {
                                                                    }
                                                 },
                                                 UIAction.async(title: "Stop & Exit", image: UIImage(systemName: "stop.fill"), attributes: .destructive) { action in
+                                                    #if CYTRUS_NETPLAY
+                                                    // The room lives in the core, leave it before the core goes away
+                                                    await CitraNetplay.shared.leave()
+                                                    #endif
+                                                    
                                                     await item.actorSystem.stop()
                                                     
                                                     self.item = nil
