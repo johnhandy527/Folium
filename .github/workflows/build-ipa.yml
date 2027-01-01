@@ -94,6 +94,27 @@ jobs:
           echo "::notice::$ok submodule(s) checked out, $failed failed"
           git submodule status | sed 's/^/  /' || true
 
+      # The project is written by a recent Xcode (objectVersion 110), so an older xcode-select
+      # cannot read it at all: "Unable to read project 'Folium.xcodeproj'". Pick the newest one.
+      - name: Select Xcode
+        run: |
+          set -uo pipefail
+          echo "installed toolchains:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || echo "  none"
+
+          newest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "${newest:-}" ]; then
+            sudo xcode-select -s "$newest"
+            echo "::notice::selected $newest"
+          else
+            echo "::warning::no Xcode in /Applications, using whatever xcode-select already points at"
+          fi
+
+          object_version=$(grep -o 'objectVersion = [0-9]*' Folium.xcodeproj/project.pbxproj \
+            | grep -o '[0-9]*' | head -1)
+          echo "::notice::project objectVersion ${object_version:-unknown} (a toolchain older than that cannot open it)"
+          xcodebuild -version 2>&1 | sed 's/^/::notice::/'
+
       - name: Sibling Swift packages
         run: |
           set -euo pipefail
@@ -124,7 +145,8 @@ jobs:
           # downloading logs. GitHub caps them at 10 per level per step.
           grep -E '\[XX\]' "$RUNNER_TEMP/probe.txt" | head -8 | sed 's/^ */::error::probe: /' || true
           grep -E '\[!!\]' "$RUNNER_TEMP/probe.txt" | head -5 | sed 's/^ */::warning::probe: /' || true
-          sed -n 's/^ *xcodebuild: *//p' "$RUNNER_TEMP/probe.txt" | head -1 | sed 's/^/::notice::Xcode /' || true
+          grep -m1 'xcodebuild: Xcode' "$RUNNER_TEMP/probe.txt" | sed 's/.*xcodebuild: //' \
+            | sed 's/^/::notice::Xcode /' || true
           sed -n 's/^ *disk *//p' "$RUNNER_TEMP/probe.txt" | head -1 | sed 's/^/::notice::disk /' || true
 
       - name: Probe artifact
@@ -153,11 +175,22 @@ jobs:
           fi
 
           for pair in externals/Cemu externals/Ludara externals/RPCS3 externals/Vion; do
-            [ -d "$pair" ] || continue
-            if [ -f "$pair/CMakeLists.txt" ]; then
-              try cmake -S "$pair" -B "$pair/build" -G Xcode \
-                -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-                -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO
+            [ -d "$pair" ] || { echo "-- $pair not checked out, skipped"; continue; }
+            if [ ! -f "$pair/CMakeLists.txt" ]; then
+              echo "-- $pair has no CMakeLists.txt, needs its own build step"
+              continue
+            fi
+            if ! command -v cmake >/dev/null 2>&1; then
+              echo "::warning::cmake is not installed, cannot generate $pair"
+              continue
+            fi
+            echo "-- cmake $pair"
+            if ! cmake -S "$pair" -B "$pair/build" -G Xcode \
+                   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                   -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO > "$RUNNER_TEMP/cmake-$(basename "$pair").log" 2>&1; then
+              reason=$(grep -E "CMake Error|error" "$RUNNER_TEMP/cmake-$(basename "$pair").log" | head -2 | tr '\n' ' ' | cut -c1-400)
+              echo "::warning::cmake could not generate $pair: $reason"
+              tail -5 "$RUNNER_TEMP/cmake-$(basename "$pair").log" | sed 's/^/   /'
             fi
           done
 
