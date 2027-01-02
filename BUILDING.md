@@ -103,7 +103,10 @@ external projects, and one of them cannot be obtained at all.
 `.github/workflows/build-ipa.yml` builds the IPA on a GitHub-hosted macOS runner. It is manual
 (*Actions → Build IPA → Run workflow*) because macOS minutes are expensive and the externals take a
 long time to build. Inputs: `mode` (`build` or `probe`), `runner` label, `submodules` (`all` to
-build, `none` to only probe), `netplay`, `export_method` and `team_id`.
+build, `none` to only probe), `netplay`, `export_method`, `team_id`, `xcode_path` and `ios_target`.
+
+`xcode_path` pins the toolchain (`/Applications/Xcode_26.3.app`); left empty, the step picks the
+newest one installed on the image, which is what the runs above reported (26.6 on `macos-latest`).
 
 The job does, in order:
 
@@ -173,6 +176,7 @@ Useful options:
 | `--team ID` | set `DEVELOPMENT_TEAM`; otherwise your Xcode account's default is used |
 | `--method app-store\|ad-hoc\|development\|enterprise` | `-exportArchive` method, signing only |
 | `--bundle-id ID` | override `PRODUCT_BUNDLE_IDENTIFIER` (`com.antique.Folium-iOS` by default) |
+| `--xcode PATH` | use a specific toolchain, e.g. `--xcode /Applications/Xcode_26.3.app` (sets `DEVELOPER_DIR`) |
 | `--netplay` | add the `CYTRUS_NETPLAY` compilation condition, see [Citra link play](CITRA_NETPLAY.md) |
 | `--no-submodules` | skip `git submodule update --init --recursive` |
 | `--dry-run` | run every check, print the commands, build nothing |
