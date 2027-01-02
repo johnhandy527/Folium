@@ -85,9 +85,14 @@ jobs:
           set -uo pipefail
           expected=$(grep -E '^[[:space:]]*path = ' .gitmodules | sed 's/.*path = //')
           present=$(git submodule status | awk '{print $2}')
+          # declared but deliberately without a gitlink: Ludara has no upstream, and Vion/System
+          # belongs to the Vion checkout rather than to this repository
+          optional=" externals/Ludara Vion/System "
           missing=""
+          required=0
           for path in $expected; do
-            if [ "$path" = "externals/Ludara" ]; then continue; fi
+            case "$optional" in *" $path "*) continue;; esac
+            required=$((required + 1))
             printf '%s\n' "$present" | grep -qx "$path" || missing="$missing $path"
           done
           if [ -n "$missing" ]; then
@@ -96,7 +101,7 @@ jobs:
             done
             exit 1
           fi
-          echo "::notice::all $(printf '%s\n' "$expected" | wc -l | tr -d ' ') submodule paths in .gitmodules have a gitlink"
+          echo "::notice::all $required required submodule paths in .gitmodules have a gitlink"
 
       - name: Submodules
         id: submodules
