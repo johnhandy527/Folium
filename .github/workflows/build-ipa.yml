@@ -395,6 +395,16 @@ jobs:
           echo "generated projects:"
           find externals -maxdepth 3 -name "*.xcodeproj" -print 2>/dev/null | sort || true
 
+      # one annotation with the state of every submodule at build time: a core that did not arrive
+      # shows up later as "no such module 'X'" with no explanation
+      - name: Submodule state
+        if: inputs.mode == 'build' && inputs.submodules == 'all'
+        run: |
+          set -uo pipefail
+          state=$(git submodule status | awk '{print substr($1,1,7) $2}' | tr '\n' ' ')
+          echo "$state" | tee "$RUNNER_TEMP/submodule-state.txt"
+          echo "::notice::submodules at build time: $state"
+
       - name: Import signing identity
         if: inputs.mode == 'build' && inputs.export_method != 'unsigned'
         env:
@@ -499,6 +509,13 @@ jobs:
 
           last=$(grep -nE "$diagnostics" "$log" | tail -12 | cut -c1-260 | tr '\n' '|' | cut -c1-4000)
           [ -n "$last" ] && echo "::error::last diagnostics: $last"
+
+          # "no such module 'X'" means the target either was never built or failed first
+          for module in $(grep -oE "no such module '[^']+'" "$log" | sort -u | sed "s/.*'\(.*\)'/\1/"); do
+            echo "--- target $module in the log ---"
+            grep -c "in target '$module'" "$log" | sed "s/^/$module: /" || true
+            grep -E "\*\* BUILD (FAILED|SUCCEEDED) \*\*|in target '$module'" "$log" | tail -5 | cut -c1-240 || true
+          done
 
           tail -6 "$log" | cut -c1-400 | while IFS= read -r row; do
             [ -n "$row" ] && echo "::error::last: $row"
