@@ -37,6 +37,10 @@ on:
         description: "Apple Developer team id, required for the signed methods"
         type: string
         default: ""
+      xcode_path:
+        description: "developer dir to use, e.g. /Applications/Xcode_26.3.app; empty picks the newest installed"
+        type: string
+        default: ""
       ios_target:
         description: "IPHONEOS_DEPLOYMENT_TARGET; the cores use iOS 16 APIs, the project leaves it to Xcode"
         type: string
@@ -61,6 +65,7 @@ jobs:
       EXPORT_METHOD: ${{ inputs.export_method }}
       TEAM_ID: ${{ inputs.team_id }}
       IOS_TARGET: ${{ inputs.ios_target }}
+      XCODE_PATH: ${{ inputs.xcode_path }}
 
     steps:
       - name: Check out
@@ -123,11 +128,20 @@ jobs:
           echo "installed toolchains:"
           ls -d /Applications/Xcode*.app 2>/dev/null || echo "  none"
 
+          if [ -n "${XCODE_PATH:-}" ]; then
+            if [ -d "$XCODE_PATH" ]; then
+              sudo xcode-select -s "$XCODE_PATH"
+              echo "::notice::selected $XCODE_PATH (requested through xcode_path)"
+            else
+              echo "::error::xcode_path=$XCODE_PATH does not exist on this runner, falling back to the newest installed"
+            fi
+          fi
+
           newest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
-          if [ -n "${newest:-}" ]; then
+          if [ -z "${XCODE_PATH:-}" ] && [ -n "${newest:-}" ]; then
             sudo xcode-select -s "$newest"
             echo "::notice::selected $newest"
-          else
+          elif [ -z "${newest:-}" ]; then
             echo "::warning::no Xcode in /Applications, using whatever xcode-select already points at"
           fi
 

@@ -21,6 +21,7 @@ BUNDLE_ID=""
 NETPLAY=0
 SUBMODULES=1
 DEPLOYMENT_TARGET=
+XCODE_PATH=
 DRY_RUN=0
 
 usage() {
@@ -34,6 +35,7 @@ Options:
   --method NAME          app-store, ad-hoc, development or enterprise (signing only)
   --bundle-id ID         override PRODUCT_BUNDLE_IDENTIFIER
   --deployment-target N  override IPHONEOS_DEPLOYMENT_TARGET (the cores need 16 or newer)
+  --xcode PATH           developer dir to use, e.g. /Applications/Xcode_26.3.app
   --netplay              add the CYTRUS_NETPLAY compilation condition (needs the Cytrus patch)
   --no-submodules        do not run git submodule update
   --dry-run              run the preflight checks and print the commands, build nothing
@@ -49,6 +51,7 @@ while [ $# -gt 0 ]; do
         --method) METHOD=$2; shift 2 ;;
         --bundle-id) BUNDLE_ID=$2; shift 2 ;;
         --deployment-target) DEPLOYMENT_TARGET=$2; shift 2 ;;
+        --xcode) XCODE_PATH=$2; shift 2 ;;
         --netplay) NETPLAY=1; shift ;;
         --no-submodules) SUBMODULES=0; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
@@ -186,6 +189,12 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 command -v xcodebuild >/dev/null 2>&1 || fail "xcodebuild not found, this script needs macOS with Xcode"
+
+if [ -n "$XCODE_PATH" ]; then
+    [ -d "$XCODE_PATH/Contents/Developer" ] || fail "no developer dir in $XCODE_PATH"
+    export DEVELOPER_DIR="$XCODE_PATH/Contents/Developer"
+    info "ok       using $XCODE_PATH ($(DEVELOPER_DIR="$DEVELOPER_DIR" xcodebuild -version | head -1))"
+fi
 
 mkdir -p "$OUTPUT_DIR"
 rm -rf "$ARCHIVE" "$EXPORT_DIR"
