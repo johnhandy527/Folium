@@ -37,6 +37,10 @@ on:
         description: "Apple Developer team id, required for the signed methods"
         type: string
         default: ""
+      ios_target:
+        description: "IPHONEOS_DEPLOYMENT_TARGET; the cores use iOS 16 APIs, the project leaves it to Xcode"
+        type: string
+        default: "16.0"
 
 concurrency:
   group: build-ipa-${{ github.ref }}
@@ -56,14 +60,107 @@ jobs:
       NETPLAY: ${{ inputs.netplay }}
       EXPORT_METHOD: ${{ inputs.export_method }}
       TEAM_ID: ${{ inputs.team_id }}
+      IOS_TARGET: ${{ inputs.ios_target }}
 
     steps:
       - name: Check out
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
-          submodules: ${{ inputs.submodules == 'all' && 'recursive' || 'false' }}
+          submodules: false
           persist-credentials: false
+
+      # One submodule has a repository that no longer exists upstream, so a single
+      # "submodules: recursive" checkout dies before anything else runs. Each submodule is
+      # therefore fetched on its own: the dead ones become annotations, the rest still build.
+      - name: Submodules
+        id: submodules
+        if: inputs.submodules == 'all'
+        timeout-minutes: 60
+        run: |
+          set -uo pipefail
+          ok=0
+          failed=""
+
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            cloned=0
+            for attempt in 1 2 3; do
+              if [ "$attempt" -eq 3 ]; then
+                git submodule update --init --recursive "$path" >"$RUNNER_TEMP/submodule.err" 2>&1 && cloned=1 && break
+              else
+                git submodule update --init --recursive --depth 1 "$path" >"$RUNNER_TEMP/submodule.err" 2>&1 && cloned=1 && break
+              fi
+              sleep 10
+            done
+
+            if [ "$cloned" -eq 1 ]; then
+              ok=$((ok + 1))
+            else
+              failed="$failed $path"
+              echo "::error::submodule $path failed after three attempts: $(grep -Ev '^\s*$' "$RUNNER_TEMP/submodule.err" | head -2 | tr '\n' ' ' | cut -c1-300)"
+            fi
+          done < <(git submodule status | awk '{print $2}')
+
+          echo "$ok checked out,${failed:- none} failed" | tee "$RUNNER_TEMP/submodules.txt"
+          echo "::notice::$ok submodule(s) checked out,${failed:- none} failed"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+
+      # A core submodule that did not arrive produces "no such module 'Lychee'" twenty minutes later;
+      # stop here instead, naming what is missing.
+      - name: Check submodules
+        if: inputs.mode == 'build' && inputs.submodules == 'all'
+        run: |
+          failed="${{ steps.submodules.outputs.failed }}"
+          if [ -n "${failed// /}" ]; then
+            echo "::error::refusing to build, these submodules are missing:$failed"
+            exit 1
+          fi
+
+      - name: Select Xcode
+        run: |
+          set -uo pipefail
+          echo "installed toolchains:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || echo "  none"
+
+          newest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "${newest:-}" ]; then
+            sudo xcode-select -s "$newest"
+            echo "::notice::selected $newest"
+          else
+            echo "::warning::no Xcode in /Applications, using whatever xcode-select already points at"
+          fi
+
+          object_version=$(grep -o 'objectVersion = [0-9]*' Folium.xcodeproj/project.pbxproj \
+            | grep -o '[0-9]*' | head -1)
+          echo "::notice::project objectVersion ${object_version:-unknown} (a toolchain older than that cannot open it)"
+          xcodebuild -version 2>&1 | sed 's/^/::notice::/'
+
+      # The project is saved in Xcode 27's format (objectVersion 110). Xcode 26 cannot open it:
+      # "The project 'Folium' cannot be opened because it is in a future Xcode project file format".
+      # The same file opens once the two version keys are lowered, which the probe confirmed, so CI
+      # lowers them in place. Nothing else in the project is touched.
+      - name: Normalise project format
+        run: |
+          set -uo pipefail
+          project=Folium.xcodeproj/project.pbxproj
+          version=$(grep -o 'objectVersion = [0-9]*' "$project" | grep -o '[0-9]*' | head -1)
+          major=$(xcodebuild -version 2>/dev/null | awk 'NR==1 {print $2}' | cut -d. -f1)
+
+          if [ "${version:-0}" -le 77 ]; then
+            echo "::notice::project is already objectVersion $version, nothing to lower"
+            exit 0
+          fi
+
+          if [ "${major:-0}" -ge 27 ]; then
+            echo "::notice::Xcode $major reads objectVersion $version natively, nothing to lower"
+            exit 0
+          fi
+
+          sed -i '' -e "s/objectVersion = $version;/objectVersion = 77;/" \
+                    -e '/preferredProjectObjectVersion = [0-9]*;/d' "$project"
+          echo "::warning::lowered objectVersion $version to 77 because Xcode $major cannot open the newer format; the working tree is otherwise unchanged"
+          grep -o 'objectVersion = [0-9]*' "$project" | head -1 | sed 's/^/   /'
 
       - name: Sibling Swift packages
         run: |
@@ -79,6 +176,19 @@ jobs:
             echo "$name: $(git -C "$parent/$name" rev-parse --short HEAD)"
           done
 
+          # AntiqueKit's SettingsKit declares "any SettingsDelegate?", which the toolchain on this
+          # runner rejects: optional 'any' type must be written '(any SettingsDelegate)?'.
+          if [ -d "$parent/AntiqueKit/Sources" ]; then
+            files=$(grep -rl 'any SettingsDelegate?' "$parent/AntiqueKit/Sources" || true)
+            if [ -n "$files" ]; then
+              printf '%s\n' "$files" | while IFS= read -r file; do
+                sed -i '' 's/any SettingsDelegate?/(any SettingsDelegate)?/g' "$file"
+              done
+              count=$(printf '%s\n' "$files" | wc -l | tr -d ' ')
+              echo "::warning::parenthesised 'any SettingsDelegate?' in $count AntiqueKit file(s), the package does not compile with this Swift otherwise"
+            fi
+          fi
+
       - name: Xcode packaging probe
         run: |
           set -uo pipefail
@@ -91,6 +201,50 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+          # Annotations are readable through the API, which makes a failed run diagnosable without
+          # downloading logs. GitHub caps them at 10 per level per step.
+          grep -E '\[XX\]' "$RUNNER_TEMP/probe.txt" | head -8 | sed 's/^ */::error::probe: /' || true
+          grep -E '\[!!\]' "$RUNNER_TEMP/probe.txt" | head -5 | sed 's/^ */::warning::probe: /' || true
+          grep -m1 'xcodebuild: Xcode' "$RUNNER_TEMP/probe.txt" | sed 's/.*xcodebuild: //' \
+            | sed 's/^/::notice::Xcode /' || true
+          sed -n 's/^ *disk *//p' "$RUNNER_TEMP/probe.txt" | head -1 | sed 's/^/::notice::disk /' || true
+
+      # xcodebuild refuses to open the project on the runner. Two candidates: the file's format
+      # (objectVersion 110, written by a newer Xcode than any installed here) or the five sub-project
+      # references whose files do not exist yet. This separates them.
+      - name: Project format probe
+        run: |
+          set -uo pipefail
+
+          if plutil -lint Folium.xcodeproj/project.pbxproj; then
+            echo "::notice::pbxproj is a well-formed plist"
+          else
+            echo "::error::pbxproj is not a well-formed plist"
+          fi
+
+          echo "::notice::objectVersion $(grep -o 'objectVersion = [0-9]*' Folium.xcodeproj/project.pbxproj | head -1), $(grep -c 'wrapper.pb-project' Folium.xcodeproj/project.pbxproj) sub-project references"
+
+          if out=$(xcodebuild -list -project Folium.xcodeproj 2>&1); then
+            echo "::notice::xcodebuild -list works as committed"
+          else
+            printf '%s\n' "$out" | head -6 | cut -c1-300 | sed 's/^/::error::as committed: /'
+          fi
+
+          # Same project, same location (so ../SharedDependencies still resolves), older format.
+          rm -rf FoliumFmt.xcodeproj
+          rsync -a Folium.xcodeproj/ FoliumFmt.xcodeproj/
+          sed -i '' -e 's/objectVersion = 110;/objectVersion = 77;/' \
+                    -e '/preferredProjectObjectVersion = 110;/d' \
+                    FoliumFmt.xcodeproj/project.pbxproj
+          if out=$(xcodebuild -list -project FoliumFmt.xcodeproj 2>&1); then
+            echo "::warning::the project opens as objectVersion 77: the installed Xcode is older than the format the file was saved in"
+            printf '%s\n' "$out" | sed -n '/Targets:/,/^$/p' | head -20 | sed 's/^ */::notice::target /'
+          else
+            echo "::error::objectVersion 77 does not help either, so the format is not the blocker"
+            printf '%s\n' "$out" | head -4 | cut -c1-300 | sed 's/^/::error::objectVersion 77: /'
+          fi
+          rm -rf FoliumFmt.xcodeproj
+
       - name: Probe artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -99,30 +253,113 @@ jobs:
           path: ${{ runner.temp }}/probe.txt
           if-no-files-found: warn
 
+      # Cytrus renders with Vulkan and the project searches $(HOME)/VulkanSDK/1.4.363.0/macOS/include,
+      # a directory that only exists on a machine with the LunarG SDK installed. Vulkan-Headers from
+      # Homebrew provides vulkan.h and vulkan.hpp, so they are linked into the path the project uses.
+      - name: Vulkan headers
+        if: inputs.mode == 'build'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          set -uo pipefail
+          version=$(grep -o 'VulkanSDK/[0-9.]*/macOS/include' Folium.xcodeproj/project.pbxproj | head -1 | cut -d/ -f2)
+          version=${version:-1.4.363.0}
+          dest="$HOME/VulkanSDK/$version/macOS/include"
+
+          if [ -d "$dest/vulkan" ]; then
+            echo "::notice::Vulkan headers already at $dest"
+            exit 0
+          fi
+
+          # vulkan-headers: vulkan.hpp and vk_video; spirv-headers: spirv/unified1 (sirit) ;
+          # glslang: shader compiler headers. The rest of the LunarG SDK is fetched below.
+          brew install vulkan-headers spirv-headers glslang >"$RUNNER_TEMP/brew-vulkan.log" 2>&1 || \
+            echo "::warning::brew install of the Vulkan headers failed, see the step log"
+
+          prefix=$(brew --prefix 2>/dev/null || echo /opt/homebrew)
+          mkdir -p "$dest"
+          if [ -d "$prefix/include/vulkan" ]; then
+            # vulkan_core.h includes vk_video/… as well, so link every header directory
+            for directory in "$prefix"/include/*; do
+              [ -d "$directory" ] || continue
+              ln -sfn "$directory" "$dest/$(basename "$directory")"
+            done
+            echo "::notice::linked $(ls -1 "$prefix/include" | wc -l | tr -d ' ') include director(ies) into $dest (vulkan.hpp: $( [ -f "$prefix/include/vulkan/vulkan.hpp" ] && echo yes || echo no ), vk_video: $( [ -d "$prefix/include/vk_video" ] && echo yes || echo no ))"
+          else
+            echo "::error::no vulkan headers available, Cytrus cannot compile"
+          fi
+
+          # Vulkan Memory Allocator: a single header the SDK ships, packaged nowhere
+          if [ ! -f "$dest/vma/vk_mem_alloc.h" ]; then
+            mkdir -p "$dest/vma"
+            if curl -fsSL "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/master/include/vk_mem_alloc.h" \
+                 -o "$dest/vma/vk_mem_alloc.h"; then
+              echo "::notice::fetched vk_mem_alloc.h ($(wc -l < "$dest/vma/vk_mem_alloc.h" | tr -d ' ') lines)"
+            else
+              echo "::warning::could not fetch vk_mem_alloc.h"
+            fi
+          fi
+
+          # anything the formulas installed after the first link pass (glslang, spirv)
+          for directory in "$prefix"/include/*; do
+            [ -d "$directory" ] || continue
+            [ -e "$dest/$(basename "$directory")" ] && continue
+            ln -sfn "$directory" "$dest/$(basename "$directory")"
+            echo "::notice::linked $(basename "$directory")"
+          done
+          echo "::notice::Vulkan include directory now holds: $(ls -1 "$dest" 2>/dev/null | tr '\n' ' ')"
+
       - name: Generate external projects
         if: inputs.mode == 'build'
         continue-on-error: true
+        timeout-minutes: 90
         run: |
-          # Best effort: each fork generates its own build/<name>.xcodeproj with its own tooling.
-          # Whatever this misses is reported by the preflight step below.
+          # Each fork ships its own generator; there is no common command. PPSSPP documents one,
+          # the others have CMakeLists.txt but no iOS preset, which is why this is best effort and
+          # every outcome is an annotation instead of a silent skip.
           set -uo pipefail
-          try() { printf '\n-- %s\n' "$*"; "$@" 2>&1 | tail -20; }
 
-          if [ -x externals/PPSSPP/PPSSPPKit/fetch_submodules.sh ]; then
-            try ./externals/PPSSPP/PPSSPPKit/fetch_submodules.sh
-          fi
-          if [ -x externals/PPSSPP/PPSSPPKit/generate.sh ]; then
-            ( cd externals/PPSSPP && try ./PPSSPPKit/generate.sh )
+          if ! grep -q 'wrapper.pb-project' Folium.xcodeproj/project.pbxproj; then
+            echo "::notice::the project links no external sub-projects (Tools/subset-project.py has run), nothing to generate"
+            exit 0
           fi
 
-          for pair in externals/Cemu externals/Ludara externals/RPCS3 externals/Vion; do
-            [ -d "$pair" ] || continue
-            if [ -f "$pair/CMakeLists.txt" ]; then
-              try cmake -S "$pair" -B "$pair/build" -G Xcode \
-                -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-                -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO
+          run() {
+            label=$1; shift
+            echo "-- $label"
+            if "$@" > "$RUNNER_TEMP/gen-$label.log" 2>&1; then
+              echo "::notice::$label succeeded"
+            else
+              reason=$(grep -iE "error|not found|cannot|failed" "$RUNNER_TEMP/gen-$label.log" | head -2 | tr '\n' ' ' | cut -c1-400)
+              echo "::warning::$label failed: $reason"
             fi
+            tail -3 "$RUNNER_TEMP/gen-$label.log" | sed 's/^/   /' || true
+          }
+
+          # PPSSPP: PPSSPPKit/generate.sh writes PPSSPPKit/build/PPSSPPKit.xcodeproj once the
+          # emulator's own submodules are present.
+          if [ -d externals/PPSSPP ]; then
+            [ -x externals/PPSSPP/PPSSPPKit/fetch_submodules.sh ] && run ppsspp-submodules ./externals/PPSSPP/PPSSPPKit/fetch_submodules.sh
+            [ -x externals/PPSSPP/PPSSPPKit/generate.sh ] && run ppsspp-generate sh externals/PPSSPP/PPSSPPKit/generate.sh
+          fi
+
+          # The rest have no documented iOS generator. Try the Xcode generator once, then say so.
+          for pair in externals/Cemu externals/RPCS3 externals/Vion; do
+            [ -d "$pair" ] || { echo "::warning::$pair is not checked out"; continue; }
+            if [ ! -f "$pair/CMakeLists.txt" ]; then
+              echo "::warning::$pair has no CMakeLists.txt, it needs its own build recipe"
+              continue
+            fi
+            if ! command -v cmake >/dev/null 2>&1; then
+              echo "::warning::cmake is missing, cannot attempt $pair"
+              continue
+            fi
+            run "$(basename "$pair")" cmake -S "$pair" -B "$pair/build" -G Xcode \
+              -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO
           done
+
+          [ -d externals/Ludara ] || echo "::error::externals/Ludara could not be cloned (https://github.com/ludara-emu/Ludara is gone), so yuzu.xcodeproj cannot exist"
 
           echo
           echo "generated projects:"
@@ -162,17 +399,29 @@ jobs:
 
       - name: Preflight
         if: inputs.mode == 'build'
-        run: Tools/build-ipa.sh --dry-run --no-submodules
+        timeout-minutes: 15
+        run: |
+          set -uo pipefail
+          if output=$(Tools/build-ipa.sh --dry-run --no-submodules 2>&1); then
+            printf '%s\n' "$output"
+            exit 0
+          fi
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -E '^  missing' | head -8 | sed 's/^ *missing *//' \
+            | while IFS= read -r row; do echo "::error::preflight: missing $row"; done
+          exit 1
 
       - name: Build IPA
         id: build
         if: inputs.mode == 'build'
         continue-on-error: true
+        timeout-minutes: 240
         run: |
           set -uo pipefail
 
           set -- --no-submodules
           [ "$NETPLAY" = "true" ] && set -- "$@" --netplay
+          [ -n "${IOS_TARGET:-}" ] && set -- "$@" --deployment-target "$IOS_TARGET"
           if [ "$EXPORT_METHOD" != "unsigned" ]; then
             set -- "$@" --method "$EXPORT_METHOD"
             [ -n "$TEAM_ID" ] && set -- "$@" --team "$TEAM_ID"
@@ -182,7 +431,48 @@ jobs:
           Tools/build-ipa.sh "$@" 2>&1 | tee "$RUNNER_TEMP/build.log"
           status=${PIPESTATUS[0]:-$?}
           echo "build exit status: $status"
+          if [ "$status" -ne 0 ]; then
+            count=$( { grep -cE "error:" "$RUNNER_TEMP/build.log" || true; } | head -1)
+            echo "::notice::build failed with status $status, ${count:-0} line(s) containing error:"
+            grep -E "error:" "$RUNNER_TEMP/build.log" | head -10 \
+              | cut -c1-900 | while IFS= read -r row; do echo "::error::$row"; done || true
+          fi
           exit "$status"
+
+      # Annotations are the only channel that survives a restricted network, so the tail of the
+      # log goes through them too: exit code 65 with no "error:" line means the failure happened
+      # before compilation (package resolution, destination, a phase script).
+      - name: Build log tail
+        if: always() && inputs.mode == 'build'
+        run: |
+          log="$RUNNER_TEMP/build.log"
+          if [ ! -f "$log" ]; then
+            echo "::warning::no build log was written"
+            exit 0
+          fi
+          echo "--- last 40 lines of the build log ---"
+          tail -40 "$log" || true
+
+          # clang diagnostics start at column 0 with an absolute path, which excludes the many
+          # source lines that merely contain the word "failed" in a log string
+          diagnostics="^/[^:]+:[0-9]+:[0-9]+: (fatal )?error:"
+          echo "--- diagnostics ---"
+          grep -nE "$diagnostics" "$log" | tail -40 || true
+
+          total=$( { grep -cE "$diagnostics" "$log" || true; } | head -1)
+          echo "::notice::$total diagnostic(s) in the build log"
+
+          # the root cause is usually the FIRST diagnostic (a module that did not build), while the
+          # last ones are its consequences, so both ends are annotated
+          first=$(grep -nE "$diagnostics" "$log" | head -8 | cut -c1-260 | tr '\n' '|' | cut -c1-4000)
+          [ -n "$first" ] && echo "::error::first diagnostics: $first"
+
+          last=$(grep -nE "$diagnostics" "$log" | tail -12 | cut -c1-260 | tr '\n' '|' | cut -c1-4000)
+          [ -n "$last" ] && echo "::error::last diagnostics: $last"
+
+          tail -6 "$log" | cut -c1-400 | while IFS= read -r row; do
+            [ -n "$row" ] && echo "::error::last: $row"
+          done
 
       - name: IPA artifact
         if: always()
@@ -221,7 +511,13 @@ jobs:
             echo "| netplay | $NETPLAY |"
             echo "| build step | ${{ steps.build.outcome || 'not run' }} |"
             ipa=$(ls build/ipa/*.ipa 2>/dev/null | head -1 || true)
-            [ -n "$ipa" ] && echo "| ipa | \`$ipa\` ($(du -h "$ipa" | cut -f1)) |" || echo "| ipa | not produced |"
+            if [ -n "$ipa" ]; then
+              echo "| ipa | \`$ipa\` ($(du -h "$ipa" | cut -f1)) |"
+              echo "::notice::ipa produced: $ipa ($(du -h "$ipa" | cut -f1))"
+            else
+              echo "| ipa | not produced |"
+              echo "::error::no ipa was produced"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail if the build failed

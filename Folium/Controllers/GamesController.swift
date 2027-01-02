@@ -15,8 +15,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+#if canImport(RPCS3Kit)
 @preconcurrency import RPCS3Kit
+#endif
+#if canImport(VionBridge)
 import VionBridge
+#endif
 
 enum FileImportType {
     case game, system(SystemFile), none

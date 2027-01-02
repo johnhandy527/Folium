@@ -11,7 +11,9 @@ import ExtensionsKit
 import MetalKit
 import UIKit
 
+#if canImport(VionBridge)
 import VionBridge
+#endif
 
 nonisolated private struct SendablePointer: @unchecked Sendable {
     let value: UnsafeMutableRawPointer

@@ -11,7 +11,9 @@ import ExtensionsKit
 import MetalKit
 import UIKit
 
+#if canImport(PPSSPPKit)
 import PPSSPPKit
+#endif
 
 final class BananaController : ControlsController {
     override func viewDidLoad() {

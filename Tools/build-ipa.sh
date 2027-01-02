@@ -20,6 +20,7 @@ METHOD=""
 BUNDLE_ID=""
 NETPLAY=0
 SUBMODULES=1
+DEPLOYMENT_TARGET=
 DRY_RUN=0
 
 usage() {
@@ -32,6 +33,7 @@ Options:
   --team ID              DEVELOPMENT_TEAM used for signing
   --method NAME          app-store, ad-hoc, development or enterprise (signing only)
   --bundle-id ID         override PRODUCT_BUNDLE_IDENTIFIER
+  --deployment-target N  override IPHONEOS_DEPLOYMENT_TARGET (the cores need 16 or newer)
   --netplay              add the CYTRUS_NETPLAY compilation condition (needs the Cytrus patch)
   --no-submodules        do not run git submodule update
   --dry-run              run the preflight checks and print the commands, build nothing
@@ -46,6 +48,7 @@ while [ $# -gt 0 ]; do
         --team) TEAM=$2; shift 2 ;;
         --method) METHOD=$2; shift 2 ;;
         --bundle-id) BUNDLE_ID=$2; shift 2 ;;
+        --deployment-target) DEPLOYMENT_TARGET=$2; shift 2 ;;
         --netplay) NETPLAY=1; shift ;;
         --no-submodules) SUBMODULES=0; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
@@ -88,12 +91,17 @@ if [ "$SUBMODULES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     git -C "$REPO_ROOT" submodule update --init --recursive
 fi
 
-UNINITIALISED=$(git -C "$REPO_ROOT" submodule status 2>/dev/null | grep -c '^-' || true)
-if [ "${UNINITIALISED:-0}" -gt 0 ]; then
-    printf '  missing  %s submodule(s) are not checked out (git submodule update --init --recursive)\n' "$UNINITIALISED" >&2
+# externals/Ludara cannot be cloned: its repository is gone, and the project no longer links it
+UNINITIALISED=$(git -C "$REPO_ROOT" submodule status 2>/dev/null | grep '^-' | grep -v 'externals/Ludara' || true)
+if [ -n "$UNINITIALISED" ]; then
+    printf '  missing  these submodules are not checked out (git submodule update --init --recursive):\n' >&2
+    printf '%s\n' "$UNINITIALISED" | sed 's/^/           /' >&2
     MISSING=$((MISSING + 1))
 else
     info "ok       submodules checked out"
+fi
+if git -C "$REPO_ROOT" submodule status 2>/dev/null | grep -q '^-.*externals/Ludara'; then
+    info "ok       externals/Ludara is absent and no longer linked (its repository is gone)"
 fi
 
 EXTERNALS_MISSING=""
@@ -108,7 +116,11 @@ do
         EXTERNALS_MISSING="$EXTERNALS_MISSING $project"
     fi
 done
-if [ -n "$EXTERNALS_MISSING" ]; then
+SUBPROJECTS=$( { grep -c 'wrapper.pb-project' "$PROJECT/project.pbxproj" 2>/dev/null || true; } | head -1)
+[ -n "$SUBPROJECTS" ] || SUBPROJECTS=0
+if [ "$SUBPROJECTS" -eq 0 ]; then
+    info "ok       the project links no external sub-projects (Tools/subset-project.py has run)"
+elif [ -n "$EXTERNALS_MISSING" ]; then
     warn "these sub-projects do not exist yet:$EXTERNALS_MISSING"
     warn "they are produced inside their submodules, the link step will fail without them"
 else
@@ -148,6 +160,10 @@ fi
 
 if [ -n "$BUNDLE_ID" ]; then
     set -- "$@" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"
+fi
+
+if [ -n "$DEPLOYMENT_TARGET" ]; then
+    set -- "$@" IPHONEOS_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET"
 fi
 
 if [ "$NETPLAY" -eq 1 ]; then
