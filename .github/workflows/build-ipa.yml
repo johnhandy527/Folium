@@ -125,6 +125,19 @@ jobs:
             exit 1
           fi
 
+      - name: Patch core headers
+        if: inputs.submodules == 'all'
+        run: |
+          set -uo pipefail
+          output=$(python3 Tools/patch-core-headers.py 2>&1) || true
+          printf '%s\n' "$output"
+          {
+            printf '%s\n' "$output" | grep -v 'already' | grep -v 'skipped' \
+              | sed 's/^ *//' | while IFS= read -r row; do
+                  [ -n "$row" ] && echo "::warning::core header: $row"
+                done
+          } || true
+
       - name: Select Xcode
         run: |
           set -uo pipefail
