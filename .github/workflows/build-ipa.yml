@@ -69,7 +69,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 1
           submodules: false
@@ -78,6 +78,31 @@ jobs:
       # One submodule has a repository that no longer exists upstream, so a single
       # "submodules: recursive" checkout dies before anything else runs. Each submodule is
       # therefore fetched on its own: the dead ones become annotations, the rest still build.
+      # A submodule listed in .gitmodules but missing from the index produces no error at checkout:
+      # the core simply has no sources, and the app fails later with "no such module 'X'".
+      - name: Check submodule pointers
+        run: |
+          set -uo pipefail
+          expected=$(grep -E '^[[:space:]]*path = ' .gitmodules | sed 's/.*path = //')
+          present=$(git submodule status | awk '{print $2}')
+          # declared but deliberately without a gitlink: Ludara has no upstream, and Vion/System
+          # belongs to the Vion checkout rather than to this repository
+          optional=" externals/Ludara Vion/System "
+          missing=""
+          required=0
+          for path in $expected; do
+            case "$optional" in *" $path "*) continue;; esac
+            required=$((required + 1))
+            printf '%s\n' "$present" | grep -qx "$path" || missing="$missing $path"
+          done
+          if [ -n "$missing" ]; then
+            for path in $missing; do
+              echo "::error::$path is in .gitmodules but has no gitlink in this commit, so it would never be checked out"
+            done
+            exit 1
+          fi
+          echo "::notice::all $required required submodule paths in .gitmodules have a gitlink"
+
       - name: Submodules
         id: submodules
         if: inputs.submodules == 'all'
@@ -101,6 +126,9 @@ jobs:
 
             if [ "$cloned" -eq 1 ]; then
               ok=$((ok + 1))
+            elif [ "$path" = "externals/Ludara" ]; then
+              # the repository is gone and the project no longer links it: not a failure
+              echo "::notice::$path cannot be cloned (https://github.com/ludara-emu/Ludara is gone) and is not linked"
             else
               failed="$failed $path"
               echo "::error::submodule $path failed after three attempts: $(grep -Ev '^\s*$' "$RUNNER_TEMP/submodule.err" | head -2 | tr '\n' ' ' | cut -c1-300)"
@@ -203,6 +231,19 @@ jobs:
             fi
           fi
 
+      - name: Patch core headers
+        if: inputs.submodules == 'all'
+        run: |
+          set -uo pipefail
+          output=$(python3 Tools/patch-core-headers.py 2>&1) || true
+          printf '%s\n' "$output"
+          {
+            printf '%s\n' "$output" | grep -v 'already' | grep -v 'skipped' \
+              | sed 's/^ *//' | while IFS= read -r row; do
+                  [ -n "$row" ] && echo "::warning::core header: $row"
+                done
+          } || true
+
       - name: Xcode packaging probe
         run: |
           set -uo pipefail
@@ -261,7 +302,7 @@ jobs:
 
       - name: Probe artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: xcode-package-probe
           path: ${{ runner.temp }}/probe.txt
@@ -379,6 +420,16 @@ jobs:
           echo "generated projects:"
           find externals -maxdepth 3 -name "*.xcodeproj" -print 2>/dev/null | sort || true
 
+      # one annotation with the state of every submodule at build time: a core that did not arrive
+      # shows up later as "no such module 'X'" with no explanation
+      - name: Submodule state
+        if: inputs.mode == 'build' && inputs.submodules == 'all'
+        run: |
+          set -uo pipefail
+          state=$(git submodule status | awk '{print substr($1,1,7) $2}' | tr '\n' ' ')
+          echo "$state" | tee "$RUNNER_TEMP/submodule-state.txt"
+          echo "::notice::submodules at build time: $state"
+
       - name: Import signing identity
         if: inputs.mode == 'build' && inputs.export_method != 'unsigned'
         env:
@@ -484,13 +535,20 @@ jobs:
           last=$(grep -nE "$diagnostics" "$log" | tail -12 | cut -c1-260 | tr '\n' '|' | cut -c1-4000)
           [ -n "$last" ] && echo "::error::last diagnostics: $last"
 
+          # "no such module 'X'" means the target either was never built or failed first
+          for module in $(grep -oE "no such module '[^']+'" "$log" | sort -u | sed "s/.*'\(.*\)'/\1/"); do
+            echo "--- target $module in the log ---"
+            grep -c "in target '$module'" "$log" | sed "s/^/$module: /" || true
+            grep -E "\*\* BUILD (FAILED|SUCCEEDED) \*\*|in target '$module'" "$log" | tail -5 | cut -c1-240 || true
+          done
+
           tail -6 "$log" | cut -c1-400 | while IFS= read -r row; do
             [ -n "$row" ] && echo "::error::last: $row"
           done
 
       - name: IPA artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: folium-ipa-${{ inputs.export_method }}
           path: |
@@ -501,7 +559,7 @@ jobs:
 
       - name: Build log artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: build-log
           path: |
