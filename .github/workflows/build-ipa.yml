@@ -78,6 +78,26 @@ jobs:
       # One submodule has a repository that no longer exists upstream, so a single
       # "submodules: recursive" checkout dies before anything else runs. Each submodule is
       # therefore fetched on its own: the dead ones become annotations, the rest still build.
+      # A submodule listed in .gitmodules but missing from the index produces no error at checkout:
+      # the core simply has no sources, and the app fails later with "no such module 'X'".
+      - name: Check submodule pointers
+        run: |
+          set -uo pipefail
+          expected=$(grep -E '^[[:space:]]*path = ' .gitmodules | sed 's/.*path = //')
+          present=$(git submodule status | awk '{print $2}')
+          missing=""
+          for path in $expected; do
+            if [ "$path" = "externals/Ludara" ]; then continue; fi
+            printf '%s\n' "$present" | grep -qx "$path" || missing="$missing $path"
+          done
+          if [ -n "$missing" ]; then
+            for path in $missing; do
+              echo "::error::$path is in .gitmodules but has no gitlink in this commit, so it would never be checked out"
+            done
+            exit 1
+          fi
+          echo "::notice::all $(printf '%s\n' "$expected" | wc -l | tr -d ' ') submodule paths in .gitmodules have a gitlink"
+
       - name: Submodules
         id: submodules
         if: inputs.submodules == 'all'
